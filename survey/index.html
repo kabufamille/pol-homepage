@@ -40,6 +40,9 @@
         #success-message { display: none; text-align: center; padding: 60px 20px; }
         ::placeholder { color: #bbb; opacity: 0.7; font-weight: 300; }
         .form-subtext { font-size: 0.8rem; color: #808080; margin-bottom: 15px; margin-top: -10px; opacity: 0.8; }
+        .publish-ok { display: block; margin-top: 12px; padding: 12px 15px; background: #FAF9F6; border-radius: 8px; cursor: pointer; font-size: 0.95rem; }
+        .publish-ok input { accent-color: var(--color-raspberry); margin-right: 6px; }
+        .publish-ok small { display: block; margin-left: 1.6em; font-size: 0.8rem; color: #808080; }
         
         /* Success Animation */
         .success-icon-container {
@@ -87,7 +90,7 @@
         <div class="survey-form-container">
             <form id="survey-form">
                 <h4 class="survey-group-title">1. 基本情報</h4>
-                <div class="form-group"><label class="form-label">ご購入いただいた商品 <span class="required">*</span></label><select id="productName" name="productName" class="form-select" required><option value="">選択してください (読み込み中...)</option></select></div>
+                <div class="form-group"><label class="form-label">ご購入いただいた商品 <span class="required">*</span></label><p class="form-subtext" id="marcheNote" style="display:none;">いくつか買われた方は、いちばん印象に残ったものを1つ選んでください。</p><select id="productName" name="productName" class="form-select" required><option value="">選択してください (読み込み中...)</option></select></div>
                 <div class="form-group" id="favGroup" style="display:none;">
                     <label class="form-label">お気に入りはどれでしたか？（いくつでも） <span class="required">*</span></label>
                     <div class="radio-group-vertical" id="favList"></div>
@@ -117,7 +120,10 @@
                         <label><input type="checkbox" name="nextOccasion" value="お土産として"> お土産として</label>
                     </div>
                 </div>
-                <div class="form-group"><label class="form-label">ご意見・ご感想</label><textarea name="message" class="form-textarea" rows="4" placeholder="皆様のご意見をお聞かせください。"></textarea></div>
+                <div class="form-group"><label class="form-label">ご意見・ご感想</label><textarea name="message" class="form-textarea" rows="4" placeholder="皆様のご意見をお聞かせください。"></textarea>
+                    <!-- 2026-12-02 口コミ掲載の同意。既定はチェックなし。チェックがあっても自動では載せない（シートで「掲載OK」を付けた回答だけをHPの reviews.json に反映） -->
+                    <label class="publish-ok"><input type="checkbox" name="publishOk" value="1"> この感想をホームページに載せてもよい<small>（お名前は出しません。「年代・性別」だけを表示します。例：40代・女性のお客さま）</small></label>
+                </div>
                 <button type="submit" id="submitBtn" class="btn-primary">アンケートを送信する</button>
             </form>
                 <p style="text-align: center; font-size: 0.85rem; margin-top: 16px;"><a href="../privacy.html" style="color: #808080;">個人情報の取り扱い</a></p>
@@ -136,6 +142,11 @@
         // 箱の中身は集計シート「設定」のC列（商品ごと・「・」区切り）から読む（2026-10-28）。
         // 中身がある商品を選ぶと「お気に入り」欄が出る。回ごとに中身が変わってもページは直さない
         let CONTENTS = {};
+        // 2026-12-02 購入場所。マルシェで渡すカード→LINEのキーワード応答のリンクは ?from=marche 付き。印が無ければ通販
+        const PLACE = new URLSearchParams(location.search).get('from') === 'marche' ? 'マルシェ' : '通販';
+        // マルシェは単品を買う＝設定タブD列（マルシェで売る）が空のときは、商品の一覧から箱（通販のセット）を外す。中身（C列）がある商品と、名前に下の言葉を含む商品
+        const BOX_WORDS = ['POL便', 'セット', '詰め合わせ'];
+        const isBox = p => !!CONTENTS[p] || BOX_WORDS.some(w => p.includes(w));
         const favItems = () => CONTENTS[document.getElementById('productName').value] || [];
         const isSet = () => favItems().length > 0;
         document.getElementById('productName').addEventListener('change', () => {
@@ -156,7 +167,12 @@
             CONTENTS = cfg.contents || {};
             const pSel = document.getElementById('productName');
             pSel.innerHTML = '<option value="">選択してください</option>';
-            cfg.products.forEach(p => { const opt = document.createElement('option'); opt.value = opt.textContent = p; pSel.appendChild(opt); });
+            if (PLACE === 'マルシェ') document.getElementById('marcheNote').style.display = 'block';
+            // マルシェ：設定タブD列に○がある商品だけ（GASが marche で返す）。○が1つも無ければ箱を除いた全商品
+            const marche = cfg.marche || [];
+            const list = PLACE !== 'マルシェ' ? cfg.products
+                : (marche.length ? marche : cfg.products.filter(p => !isBox(p)));
+            list.forEach(p => { const opt = document.createElement('option'); opt.value = opt.textContent = p; pSel.appendChild(opt); });
             const rCon = document.getElementById('ratings-container');
             ratingKeys = cfg.ratings;
             cfg.ratings.forEach((r, i) => {
@@ -225,8 +241,10 @@
                 drinkPaired: '', // 飲み物の質問は2026-10-08に削除（集計シートの列はそのまま）
                 nextOccasion: nextOccasions, 
                 purchaseTrigger: purchaseTriggers, 
-                message: messageText, 
-                ratings: {} 
+                message: messageText,
+                place: PLACE, // 2026-12-02 購入場所（マルシェ／通販）。GASが「購入場所」列に書く
+                publishOk: fd.get('publishOk') === '1', // 2026-12-02 口コミ掲載の同意（感想欄が空なら意味はない）
+                ratings: {}
             };
             ratingKeys.forEach((key, i) => { data.ratings[key] = fd.get(`r_${i}`); });
             await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(data) });

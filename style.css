@@ -738,6 +738,35 @@ h4 {
     display: none;
 }
 
+/* 口コミ（2026-12-02・reviews.js が3件以上の商品にだけ足す） */
+.rv { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--color-secondary); }
+.rv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 0.9rem; }
+.rv-stars { position: relative; display: inline-block; line-height: 1; letter-spacing: 1px; font-size: 0.95rem; }
+.rv-stars-base { color: var(--color-secondary); }
+.rv-stars-fill { position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; color: #D9A441; }
+.rv-avg { font-weight: 700; color: var(--color-primary); }
+.rv-count { color: #999; font-size: 0.8rem; }
+.rv-toggle { margin-left: auto; padding: 2px 12px; border: 1px solid var(--color-accent); border-radius: 50px; background: var(--color-white); color: var(--color-primary); font-family: inherit; font-size: 0.78rem; cursor: pointer; transition: background-color 0.3s; }
+.rv-toggle:hover, .rv.open .rv-toggle { background: var(--color-bg-light); }
+.rv-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.rv-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.4s ease, opacity 0.4s ease; }
+.rv-inner { overflow: hidden; min-height: 0; }
+.rv.open .rv-panel { grid-template-rows: 1fr; opacity: 1; }
+@media (hover: hover) {
+    .rv.has-text:hover .rv-panel { grid-template-rows: 1fr; opacity: 1; }
+}
+.rv-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.rv-list li { background: var(--color-bg-light); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.gallery-info .rv-text { font-size: 0.85rem; line-height: 1.7; margin: 0; opacity: 1; }
+.gallery-info .rv-name { font-size: 0.75rem; color: #999; text-align: right; margin: 4px 0 0; opacity: 1; }
+@media (max-width: 480px) {
+    .rv-list li { padding: 8px; }
+    .gallery-info .rv-text { font-size: 0.8rem; line-height: 1.6; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .rv-panel { transition: none; }
+}
+
 /* Animations helper classes */
 .fade-in-up {
     opacity: 0;
