@@ -169,8 +169,10 @@
             pSel.innerHTML = '<option value="">選択してください</option>';
             if (PLACE === 'マルシェ') document.getElementById('marcheNote').style.display = 'block';
             // マルシェ：設定タブD列に○がある商品だけ（GASが marche で返す）。○が1つも無ければ箱を除いた全商品
+            // 通販：設定タブE列に○がある商品だけ（GASが tsuhan で返す）。○が1つも無ければ全商品
             const marche = cfg.marche || [];
-            const list = PLACE !== 'マルシェ' ? cfg.products
+            const tsuhan = cfg.tsuhan || [];
+            const list = PLACE !== 'マルシェ' ? (tsuhan.length ? tsuhan : cfg.products)
                 : (marche.length ? marche : cfg.products.filter(p => !isBox(p)));
             list.forEach(p => { const opt = document.createElement('option'); opt.value = opt.textContent = p; pSel.appendChild(opt); });
             const rCon = document.getElementById('ratings-container');
