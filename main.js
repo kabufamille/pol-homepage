@@ -21,14 +21,22 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Scroll Animation Observer
+    // 2026-12-04：遅らせる秒数は「画面に入った順」で決める（上からの通し番号だと
+    // メニューの後ろの写真ほど数秒待たされ、スマホでスクロールしても出てこなかった）
     const observer = new IntersectionObserver((entries) => {
+        let n = 0;
         entries.forEach(entry => {
             if (entry.isIntersecting) {
+                const d = Math.min(n, 3) * 0.12;
+                entry.target.style.transitionDelay = d + 's';
                 entry.target.classList.add('visible');
+                observer.unobserve(entry.target);
+                n++;
             }
         });
     }, {
-        threshold: 0.12
+        threshold: 0.05,
+        rootMargin: '0px 0px 10% 0px'
     });
 
     // Elements to animate on scroll — staggered by section (pattern C)
@@ -40,12 +48,11 @@ document.addEventListener('DOMContentLoaded', () => {
         sectionMap.get(section).push(el);
     });
     sectionMap.forEach((els) => {
-        els.forEach((el, i) => {
-            const delay = i * 0.18;
+        els.forEach((el) => {
             el.style.opacity = '0';
             el.style.transform = 'translateY(30px)';
             el.style.willChange = 'transform, opacity';
-            el.style.transition = `opacity 0.7s cubic-bezier(0.25,0.46,0.45,0.94) ${delay}s, transform 0.7s cubic-bezier(0.25,0.46,0.45,0.94) ${delay}s`;
+            el.style.transition = 'opacity 0.7s cubic-bezier(0.25,0.46,0.45,0.94), transform 0.7s cubic-bezier(0.25,0.46,0.45,0.94)';
             observer.observe(el);
         });
     });
