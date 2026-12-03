@@ -29,11 +29,13 @@
         href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@300;400;500&family=Noto+Sans+JP:wght@300;400;500&family=Noto+Serif+JP:wght@400;700&display=swap"
         rel="stylesheet">
     <link rel="icon" href="images/pol_logo_muffin.webp" type="image/webp">
-    <link rel="stylesheet" href="style.css?v=21">
+    <link rel="stylesheet" href="style.css?v=22">
 <link rel="stylesheet" href="timeline.css?v=3">
     <script src="main.js?v=3" defer></script>
     <script src="news.js?v=5" defer></script>
     <script src="reviews.js?v=1" defer></script>
+    <script src="showfrom.js?v=1" defer></script>
+    <script src="marche.js?v=1" defer></script>
 
 
 <style>
@@ -332,6 +334,30 @@
                 </div>
                 <!-- Gallery Grid -->
                 <div class="gallery-grid">
+                    <!-- 冬の通販の箱（2026-12-07から表示・日付は data-show-from） -->
+                    <div class="gallery-item" data-scroll data-show-from="2026-12-07">
+                        <img src="images/pol_logo_muffin.webp" alt="pol" class="img-logo">
+                        <div class="gallery-info">
+                            <h4>冬のPOL便</h4>
+                            <p>焼き菓子＋パン8〜9個（パン・焼き菓子の種類はおまかせ）</p>
+                        </div>
+                    </div>
+                    <!-- 冬の通販の箱（2026-12-07から表示・日付は data-show-from） -->
+                    <div class="gallery-item" data-scroll data-show-from="2026-12-07">
+                        <img src="images/tsuhan/stollen.webp" alt="POLのシュトレン" style="object-position: center 50%;">
+                        <div class="gallery-info">
+                            <h4>冬のPOL便シュトレン入り</h4>
+                            <p>シュトレン＋パン5個（パンの種類はおまかせ）</p>
+                        </div>
+                    </div>
+                    <!-- 冬の通販の箱（2026-12-07から表示・日付は data-show-from） -->
+                    <div class="gallery-item" data-scroll data-show-from="2026-12-07">
+                        <img src="images/tsuhan/gift-sweets.webp" alt="冬のPOL便焼き菓子ギフトの例" style="object-position: center 50%;">
+                        <div class="gallery-info">
+                            <h4>冬のPOL便焼き菓子ギフト</h4>
+                            <p>シュトレン風パウンド1本＋焼き菓子5種</p>
+                        </div>
+                    </div>
                     <div class="gallery-item" data-scroll>
                         <img src="images/store/matcha-pound.webp" alt="抹茶パウンドケーキ" style="object-position: center 70%;">
                         <div class="gallery-info">
@@ -389,9 +415,23 @@
                         </div>
                     </div>
                     <div class="gallery-item" data-scroll>
-                        <img src="images/store/focaccia.webp" alt="フォカッチャ" style="object-position: center 60%;">
+                        <img src="images/store/palmier.webp" alt="パルミエ" style="object-position: center 50%;">
                         <div class="gallery-info">
-                            <h4>フォカッチャ</h4>
+                            <h4>パルミエ</h4>
+                            <p>パイ生地に砂糖をまとわせ、ハートの形にこんがり焼き上げました。</p>
+                        </div>
+                    </div>
+                    <div class="gallery-item" data-scroll>
+                        <img src="images/tsuhan/stollen.webp" alt="レーズン酵母のコーヒーシュトレン" style="object-position: center 50%;">
+                        <div class="gallery-info">
+                            <h4>レーズン酵母のコーヒーシュトレン</h4>
+                            <p>コーヒーが香る生地に、レーズン・クランベリー・イチジクとクルミ・アーモンドを合わせたシュトレンです。</p>
+                        </div>
+                    </div>
+                    <div class="gallery-item" data-scroll>
+                        <img src="images/store/focaccia.webp" alt="ローズマリー酵母のオニオンチーズフォカッチャ" style="object-position: center 60%;">
+                        <div class="gallery-info">
+                            <h4>ローズマリー酵母のオニオンチーズフォカッチャ</h4>
                             <p>自家製酵母でじっくり発酵させた生地に、ペッパーをきかせました。</p>
                             <p class="price">¥420</p>
                         </div>
@@ -437,6 +477,41 @@
                         <div class="gallery-info">
                             <h4>レーズン酵母のツナカレーフォカッチャ</h4>
                             <p>レーズン酵母のもっちりしたフォカッチャに、ツナカレーを合わせたお食事パンです。</p>
+                        </div>
+                    </div>
+                    <div class="gallery-item" data-scroll>
+                        <img src="images/store/fig-noir.webp" alt="ドライイチジク酵母のフィグノア" style="object-position: center 60%;">
+                        <div class="gallery-info">
+                            <h4>ドライイチジク酵母のフィグノア</h4>
+                            <p>ドライイチジクの酵母で発酵させた生地に、ドライイチジクとくるみを混ぜ込みました。</p>
+                        </div>
+                    </div>
+                    <div class="gallery-item" data-scroll>
+                        <img src="images/store/maple-shio.webp" alt="レーズン酵母のメープル塩パン" style="object-position: center 65%;">
+                        <div class="gallery-info">
+                            <h4>レーズン酵母のメープル塩パン</h4>
+                            <p>レーズン酵母の生地にバターとメープルシュガーを合わせ、塩をきかせて焼き上げました。</p>
+                        </div>
+                    </div>
+                    <div class="gallery-item" data-scroll>
+                        <img src="images/store/meat-gratin.webp" alt="ヨーグルト酵母のミートグラタンパン" style="object-position: center 55%;">
+                        <div class="gallery-info">
+                            <h4>ヨーグルト酵母のミートグラタンパン</h4>
+                            <p>ヨーグルト酵母の生地に、豚挽き肉と玉ねぎのグラタンを合わせ、チーズをのせて焼き上げました。</p>
+                        </div>
+                    </div>
+                    <div class="gallery-item" data-scroll>
+                        <img src="images/store/fromage-roll.webp" alt="みかん酵母のフロマージュウールロール" style="object-position: center 70%;">
+                        <div class="gallery-info">
+                            <h4>みかん酵母のフロマージュウールロール</h4>
+                            <p>みかん酵母の生地に、クリームチーズとオレンジピールを合わせました。</p>
+                        </div>
+                    </div>
+                    <div class="gallery-item" data-scroll>
+                        <img src="images/store/tea-melonpan.webp" alt="りんご酵母の紅茶メロンパン" style="object-position: center 60%;">
+                        <div class="gallery-info">
+                            <h4>りんご酵母の紅茶メロンパン</h4>
+                            <p>りんご酵母で発酵させた生地を、紅茶の香るクッキー生地で包みました。</p>
                         </div>
                     </div>
                 </div>
