@@ -809,6 +809,7 @@ h4 {
 .marche-note { margin-top: 0.8rem; font-size: 0.85rem; color: var(--color-primary); }
 .marche-badge--closed { background: var(--color-white); color: #9B4F55; border: 1px solid #9B4F55; }
 .marche-note--closed { margin-top: 0.3rem; color: #9B4F55; }
+.marche-note--place { margin-top: 0.3rem; font-weight: 600; }
 .marche-badge--inline { display: inline-block; margin-right: 8px; box-shadow: none; font-size: 0.72rem; padding: 2px 10px; }
 @media (max-width: 768px) {
     .marche-badges { top: 6px; left: 6px; gap: 3px; }

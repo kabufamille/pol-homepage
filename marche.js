@@ -1,7 +1,7 @@
 // マルシェの販売マーク（2026-12-03）。marche.json を読み、トップの「焼き菓子・パン」で
 // 見出し（h4）が items にあるカードの写真の角に印を付ける。
 // ・date（日本時間）を過ぎたら何も出さない＝マルシェが終わると自動で消える。
-// ・次のマルシェは marche.json の date・badge・note・items を書き換えるだけ。items を [] にすれば全部外れる。
+// ・次のマルシェは marche.json の date・badge・note・place（時間・会場）・items を書き換えるだけ。items を [] にすれば全部外れる。
 // ・closed に入れた商品（items にも入れる）は、2つ目の印 closedBadge（予約受付終了）を重ねて出し、案内文に closedNote を足す。
 (function () {
   function todayJST() {
@@ -49,6 +49,12 @@
         p.appendChild(s);
         p.appendChild(document.createTextNode(cfg.note));
         head.appendChild(p);
+        if (cfg.place) {
+          var pp = document.createElement('p');
+          pp.className = 'marche-note marche-note--place';
+          pp.textContent = cfg.place;
+          head.appendChild(pp);
+        }
         if (closedHit && cfg.closedNote) {
           var p2 = document.createElement('p');
           p2.className = 'marche-note marche-note--closed';
