@@ -610,6 +610,34 @@ h4 {
     line-height: 1.9;
     letter-spacing: 0.03em;
 }
+.greet-future {
+    max-width: 640px;
+    margin: 48px auto 0;
+    text-align: center;
+}
+.greet-future-year {
+    font-family: 'Kiwi Maru', serif;
+    font-size: 1.6rem;
+    letter-spacing: 0.3em;
+    color: var(--color-primary);
+    margin: 0 0 10px;
+}
+.greet-future-year::before,
+.greet-future-year::after {
+    content: "";
+    display: inline-block;
+    width: 40px;
+    height: 1px;
+    background: var(--color-accent);
+    vertical-align: middle;
+    margin: 0 14px;
+}
+.greet-future-text {
+    line-height: 1.9;
+    letter-spacing: 0.03em;
+    font-size: 0.95rem;
+    margin: 0;
+}
 .greet-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
