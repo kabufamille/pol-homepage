@@ -3,6 +3,8 @@
   "badge": "12/6 マルシェで販売",
   "note": "印のついた商品は、12月6日（日）桜台サンデーマルシェで販売します",
   "place": "10:00〜13:00（売り切れ次第終了）｜エミキューブ桜台Ⅱ（練馬区桜台4-1-15・高架下）",
+  "mapLink": "https://maps.app.goo.gl/C1H4EDergv7CMeYT8",
+  "mapEmbed": "https://maps.google.com/maps?q=35.738481,139.6591276&z=17&output=embed",
   "items": [
     "ヨーグルト酵母の香ばしまるパン",
     "ドライイチジク酵母のフィグノア",

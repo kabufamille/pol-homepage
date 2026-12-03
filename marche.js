@@ -1,7 +1,7 @@
 // マルシェの販売マーク（2026-12-03）。marche.json を読み、トップの「焼き菓子・パン」で
 // 見出し（h4）が items にあるカードの写真の角に印を付ける。
 // ・date（日本時間）を過ぎたら何も出さない＝マルシェが終わると自動で消える。
-// ・次のマルシェは marche.json の date・badge・note・place（時間・会場）・items を書き換えるだけ。items を [] にすれば全部外れる。
+// ・次のマルシェは marche.json の date・badge・note・place（時間・会場）・mapLink・mapEmbed（地図）・items を書き換えるだけ。items を [] にすれば全部外れる。
 // ・closed に入れた商品（items にも入れる）は、2つ目の印 closedBadge（予約受付終了）を重ねて出し、案内文に closedNote を足す。
 (function () {
   function todayJST() {
@@ -53,7 +53,25 @@
           var pp = document.createElement('p');
           pp.className = 'marche-note marche-note--place';
           pp.textContent = cfg.place;
+          if (cfg.mapLink) {
+            var a = document.createElement('a');
+            a.href = cfg.mapLink; a.target = '_blank'; a.rel = 'noopener';
+            a.className = 'marche-map-link';
+            a.textContent = '地図を開く';
+            pp.appendChild(document.createTextNode(' '));
+            pp.appendChild(a);
+          }
           head.appendChild(pp);
+          if (cfg.mapEmbed) {
+            var box = document.createElement('div');
+            box.className = 'marche-map';
+            var f = document.createElement('iframe');
+            f.src = cfg.mapEmbed; f.loading = 'lazy';
+            f.title = 'マルシェ会場の地図';
+            f.referrerPolicy = 'no-referrer-when-downgrade';
+            box.appendChild(f);
+            head.appendChild(box);
+          }
         }
         if (closedHit && cfg.closedNote) {
           var p2 = document.createElement('p');
