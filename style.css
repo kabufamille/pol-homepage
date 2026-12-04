@@ -1605,3 +1605,117 @@ h4 {
         font-size: 0.9rem;
     }
 }
+
+/* マルシェの風船ボタン（2026-12-04・balloon.js）。ヘッダー（z-index:1000）とメニューの開閉より下 */
+.pol-balloon {
+    --balloon-size: 100px;
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 900;
+    width: var(--balloon-size);
+    height: calc(var(--balloon-size) * 1.15 + 44px);
+    transform-origin: 50% 100%;
+    will-change: transform;
+    transition: opacity 0.6s ease, visibility 0.6s ease;
+    pointer-events: none;
+}
+.pol-balloon.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+}
+.pol-balloon__body {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--balloon-size);
+    height: calc(var(--balloon-size) * 1.15);
+    border-radius: 50% 50% 50% 50% / 56% 56% 44% 44%;
+    background:
+        radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0.12) 22%, rgba(255, 255, 255, 0) 40%),
+        var(--color-primary);
+    box-shadow: 0 6px 14px rgba(74, 52, 36, 0.18);
+    color: var(--color-white);
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    text-align: center;
+    line-height: 1.25;
+    pointer-events: auto;
+}
+.pol-balloon__body::after { /* 結び目 */
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    transform: translateX(-50%);
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-bottom: 8px solid var(--color-primary);
+}
+.pol-balloon__body:focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 3px;
+}
+.pol-balloon__title {
+    font-family: 'Kiwi Maru', serif;
+    font-weight: 500;
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+.pol-balloon__sub {
+    font-size: 0.68rem;
+    opacity: 0.92;
+    border-top: 1px solid rgba(255, 255, 255, 0.55);
+    padding-top: 3px;
+    white-space: nowrap;
+}
+.pol-balloon__string {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--balloon-size) * 1.15 + 2px);
+    width: 1.5px;
+    margin-left: -0.75px;
+    height: 42px;
+    background: linear-gradient(to bottom, rgba(110, 82, 60, 0.95), rgba(110, 82, 60, 0.3));
+    transform-origin: 50% 0;
+    animation: pol-balloon-string 3s ease-in-out infinite alternate;
+}
+@keyframes pol-balloon-string {
+    from { transform: rotate(-6deg); }
+    to { transform: rotate(6deg); }
+}
+.pol-balloon__close {
+    position: absolute;
+    right: -4px;
+    top: -2px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(142, 110, 83, 0.35);
+    background: rgba(255, 255, 255, 0.95);
+    color: var(--color-primary);
+    font-size: 15px;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+    pointer-events: auto;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.pol-balloon.is-still { /* 動きを減らす設定のとき：右下に止める */
+    left: auto;
+    top: auto;
+    right: 16px;
+    bottom: 16px;
+    transform: none;
+}
+.pol-balloon.is-still .pol-balloon__string { animation: none; }
+@media (max-width: 768px) {
+    .pol-balloon { --balloon-size: 86px; }
+    .pol-balloon__title { font-size: 0.74rem; letter-spacing: 0; }
+    .pol-balloon__sub { font-size: 0.58rem; }
+}
