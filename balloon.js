@@ -136,7 +136,8 @@
       var sway = Math.sin(phase) * 14;          // 左右のふわふわ（±14px）
       var bob = Math.sin(phase * 0.7 + 1) * 5;  // 上下のゆらぎ（±5px）
       var tilt = Math.cos(phase) * 5;           // 傾き（±5度）
-      el.style.transform = 'translate3d(' + (px + sway).toFixed(1) + 'px,' + (py + bob).toFixed(1) + 'px,0) rotate(' + tilt.toFixed(2) + 'deg)';
+      var sx = Math.min(Math.max(px + sway, bd.minX), bd.maxX); // 揺れを足した後も画面の中に収める（12/4）
+      el.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,' + (py + bob).toFixed(1) + 'px,0) rotate(' + tilt.toFixed(2) + 'deg)';
       requestAnimationFrame(frame);
     }
     el.style.transform = 'translate3d(' + px + 'px,' + py + 'px,0)';
