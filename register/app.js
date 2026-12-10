@@ -1,0 +1,1103 @@
+/* polレジ（Web版）
+ * 旧 ~/dev/POLRegister（SwiftUI）の仕様を引き継ぐ。
+ * 税なし（合計＝小計の単純合算−値引き）。撮る→確認→お会計 の3手。認識は提案で、確定は人。
+ * 保存：商品・設定・送信待ち＝localStorage／見本写真・取引・入出金＝IndexedDB。
+ * http（MacのLAN）で開いた時は service worker・画面スリープ止めを使わない。カメラは input capture。
+ */
+'use strict';
+
+// ===== 定数 =====
+const SHOP = 'pol';
+const CATS = [
+  { id: 'bread', label: 'パン', sym: '🥖' },
+  { id: 'yaki', label: '焼き菓子', sym: '🍪' },
+  { id: 'cake', label: 'ケーキ', sym: '🍰' },
+];
+const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
+const METHODS = { cash: '現金', card: 'カード', qr: 'QR・電子マネー' };
+const LS = { products: 'pol.products', settings: 'pol.settings', queue: 'pol.sendQueue', staff: 'pol.currentStaff', sort: 'pol.sort', seq: 'pol.seq' };
+const DENOMS = [10000, 5000, 1000, 500, 100, 50, 10, 5, 1];
+const SEED_URL = 'data/products.seed.json';
+
+// ===== 小道具 =====
+const $ = s => document.querySelector(s);
+const yen = n => (n < 0 ? '−¥' : '¥') + Math.abs(Math.round(n)).toLocaleString('ja-JP');
+function uid() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function show(el) { el.classList.remove('hidden'); }
+function hide(el) { el.classList.add('hidden'); }
+let toastTimer;
+function toast(msg, ms = 2500) {
+  const t = $('#toast'); t.textContent = msg; show(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => hide(t), ms);
+}
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
+function saveJSON(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+const pad2 = n => String(n).padStart(2, '0');
+function dayOf(d) { d = new Date(d); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+function timeOf(d) { d = new Date(d); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+function dtText(d) { d = new Date(d); return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${timeOf(d)}`; }
+function shiftDay(day, n) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); return dayOf(d); }
+const today = () => dayOf(new Date());
+
+// 量り売りの単位「100g」→ { base:100, suffix:'g' }
+function parseUnit(u) {
+  const m = String(u || '').trim().match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+  return m ? { base: parseFloat(m[1]), suffix: m[2] || '' } : { base: 1, suffix: String(u || '') };
+}
+// 固定で値段0＝価格未設定。レジではその場で金額を入れる
+const unpriced = p => p.priceType === 'fixed' && !(p.price > 0);
+const ptype = p => unpriced(p) ? 'open' : p.priceType;
+function priceText(p) {
+  if (unpriced(p)) return '価格未設定';
+  if (p.priceType === 'fixed') return yen(p.price);
+  if (p.priceType === 'perUnit') return `${yen(p.price)}/${p.perUnit || '1'}`;
+  return '金額入力';
+}
+// 値引き {type:'yen'|'pct', value} → 引く金額
+function discAmount(base, d) {
+  if (!d || !d.value) return 0;
+  const a = d.type === 'pct' ? Math.round(base * d.value / 100) : d.value;
+  return Math.max(0, Math.min(base, a));
+}
+const discText = d => d.type === 'pct' ? `${d.value}%引き` : `${yen(d.value)}引き`;
+
+// ===== IndexedDB =====
+const idb = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('pol-register', 2);
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos');
+        if (!db.objectStoreNames.contains('sales')) db.createObjectStore('sales', { keyPath: 'id' }).createIndex('day', 'day');
+        if (!db.objectStoreNames.contains('cash')) db.createObjectStore('cash', { keyPath: 'id' }).createIndex('day', 'day');
+      };
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async run(store, mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction(store, mode); const req = fn(t.objectStore(store));
+      t.oncomplete = () => res(req ? req.result : undefined);
+      t.onerror = () => rej(t.error);
+    });
+  },
+  get(store, key) { return this.run(store, 'readonly', st => st.get(key)); },
+  put(store, v, key) { return this.run(store, 'readwrite', st => key === undefined ? st.put(v) : st.put(v, key)); },
+  del(store, key) { return this.run(store, 'readwrite', st => st.delete(key)); },
+  clear(store) { return this.run(store, 'readwrite', st => st.clear()); },
+  all(store) { return this.run(store, 'readonly', st => st.getAll()); },
+  byDay(store, day) { return this.run(store, 'readonly', st => st.index('day').getAll(day)); },
+};
+const photoCache = new Map();
+async function getPhoto(id) {
+  if (photoCache.has(id)) return photoCache.get(id);
+  const v = await idb.get('photos', id).catch(() => null);
+  if (v) photoCache.set(id, v);
+  return v;
+}
+
+// ===== 画像を縮める =====
+function loadImage(src) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error('画像を開けませんでした'));
+    img.src = src;
+  });
+}
+function imgToDataURL(img, maxSide, quality) {
+  const s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', quality);
+}
+async function shrink(file, maxSide, quality = 0.8) {
+  const url = URL.createObjectURL(file);
+  try { return imgToDataURL(await loadImage(url), maxSide, quality); } finally { URL.revokeObjectURL(url); }
+}
+const b64of = dataUrl => dataUrl.slice(dataUrl.indexOf(',') + 1);
+
+// ===== 状態 =====
+let products = loadJSON(LS.products, null);
+let settings = Object.assign({ url: '', token: '', big: false, sendSamples: true, staff: [], footer: 'またのお越しをお待ちしております' }, loadJSON(LS.settings, {}));
+let cart = [];          // {id, productId, qty, enteredQty, enteredAmount, options, confidence, recognized, discount}
+let orderDiscount = null;
+let undoStack = [];
+let currentCat = 'bread';
+let lastAddedId = null;
+let sortMode = loadJSON(LS.sort, 'reg');   // reg=登録順 / pop=よく売れる順
+let soldMode = false;
+let soldCounts = {};    // productId → 売れた数（全期間・取消を除く）
+
+const isTrial = () => !settings.url.trim();
+const prodById = id => products.find(p => p.id === id);
+function saveProducts() { saveJSON(LS.products, products); }
+const currentStaff = () => loadJSON(LS.staff, '');
+
+// ===== 最初の商品（HPから拾った data/products.seed.json） =====
+async function loadSeed() {
+  const r = await fetch(SEED_URL, { cache: 'no-store' });
+  if (!r.ok) throw new Error('最初の商品ファイルを読めませんでした');
+  const data = await r.json();
+  await idb.clear('photos').catch(() => {}); photoCache.clear();
+  const list = [];
+  for (const p of data.products) {
+    const photoIds = [];
+    for (const src of (p.photos || []).slice(0, 2)) {
+      try {
+        const v = imgToDataURL(await loadImage(src), 384, 0.75); // 認識の見本用に小さく持つ（元は800px）
+        const id = uid(); await idb.put('photos', v, id); photoCache.set(id, v); photoIds.push(id);
+      } catch (e) { console.warn('見本写真を読めません', src, e); }
+    }
+    list.push(normalizeProduct(Object.assign({}, p, { photoIds })));
+  }
+  return list;
+}
+function normalizeProduct(p) {
+  return {
+    id: p.id || uid(), name: String(p.name), category: CAT[p.category] ? p.category : 'yaki',
+    priceType: ['fixed', 'perUnit', 'open'].includes(p.priceType) ? p.priceType : 'fixed',
+    price: Number(p.price) || 0, priceSource: p.priceSource || '', unit: p.unit || '個', perUnit: p.perUnit || '',
+    desc: p.desc || '', options: Array.isArray(p.options) ? p.options : [], hidden: !!p.hidden, soldOut: !!p.soldOut,
+    photoIds: Array.isArray(p.photoIds) ? p.photoIds.slice(0, 2) : [],
+  };
+}
+
+// ===== カートの計算 =====
+function lineBase(l) {
+  const p = prodById(l.productId); if (!p) return 0;
+  const t = ptype(p);
+  if (t === 'fixed') return p.price * l.qty;
+  if (t === 'perUnit') return l.enteredQty == null ? 0 : Math.round(p.price * l.enteredQty / parseUnit(p.perUnit).base);
+  return l.enteredAmount ?? 0;
+}
+const lineDisc = l => discAmount(lineBase(l), l.discount);
+const lineSubtotal = l => lineBase(l) - lineDisc(l);
+function needsInput(l) {
+  const p = prodById(l.productId); if (!p) return false;
+  const t = ptype(p);
+  return (t === 'perUnit' && l.enteredQty == null) || (t === 'open' && l.enteredAmount == null);
+}
+const cartSubtotal = () => cart.reduce((s, l) => s + lineSubtotal(l), 0);
+const orderDiscAmt = () => discAmount(cartSubtotal(), orderDiscount);
+const cartTotal = () => cartSubtotal() - orderDiscAmt();
+const cartCount = () => cart.reduce((s, l) => s + l.qty, 0);
+
+function snapshot() { undoStack.push(JSON.stringify({ cart, orderDiscount })); if (undoStack.length > 30) undoStack.shift(); }
+function undo() { if (!undoStack.length) return; const s = JSON.parse(undoStack.pop()); cart = s.cart; orderDiscount = s.orderDiscount; renderCart(); }
+
+function addProduct(p, { confidence = 1, recognized = false, qty = 1 } = {}) {
+  if (ptype(p) === 'fixed') {
+    const same = cart.find(l => l.productId === p.id && !l.options.length && !l.discount);
+    if (same) { same.qty += qty; lastAddedId = same.id; return same; }
+  }
+  const l = { id: uid(), productId: p.id, qty: ptype(p) === 'fixed' ? qty : 1, enteredQty: null, enteredAmount: null, options: [], confidence, recognized, discount: null };
+  cart.push(l); lastAddedId = l.id; return l;
+}
+
+// ===== 描画：カテゴリとグリッド =====
+function renderTabs() {
+  const q = $('#search').value.trim();
+  $('#catTabs').innerHTML = CATS.map(c =>
+    `<button class="tab ${c.id === currentCat && !q ? 'on' : ''}" data-cat="${c.id}">${c.sym} ${c.label}</button>`).join('');
+}
+function productButton(p, { counts = false } = {}) {
+  const n = soldCounts[p.id] || 0;
+  return `<button class="pbtn ${p.category} ${p.soldOut ? 'soldout' : ''}" data-id="${p.id}">
+    ${p.soldOut ? '<span class="soldtag">品切れ</span>' : ''}
+    ${counts && n ? `<span class="cnt">${n}</span>` : ''}
+    ${p.photoIds && p.photoIds[0] ? `<img data-photo="${p.photoIds[0]}" alt="">` : `<span class="sym">${CAT[p.category]?.sym || ''}</span>`}
+    <span class="nm">${esc(p.name)}</span><span class="pr ${unpriced(p) ? 'unset' : ''}">${esc(priceText(p))}</span></button>`;
+}
+async function fillPhotos(root) {
+  for (const img of root.querySelectorAll('img[data-photo]')) {
+    const v = await getPhoto(img.dataset.photo); if (v) img.src = v; else img.remove();
+  }
+}
+const norm = s => String(s || '').normalize('NFKC').replace(/\s/g, '').toLowerCase();
+function gridProducts() {
+  const q = norm($('#search').value);
+  let list = products.filter(p => !p.hidden && (q ? norm(p.name).includes(q) || norm(p.desc).includes(q) : p.category === currentCat));
+  if (sortMode === 'pop') list = list.slice().sort((a, b) => (soldCounts[b.id] || 0) - (soldCounts[a.id] || 0));
+  return list;
+}
+function renderGrid() {
+  renderTabs();
+  const list = gridProducts();
+  $('#grid').innerHTML = list.length ? list.map(p => productButton(p, { counts: sortMode === 'pop' })).join('')
+    : `<div class="empty">${$('#search').value.trim() ? '見つかりません。' : 'このカテゴリの商品はまだありません。「商品」から足せます。'}</div>`;
+  $('#btnSort').textContent = sortMode === 'pop' ? 'よく売れる順' : '登録順';
+  fillPhotos($('#grid'));
+}
+
+// ===== 描画：カート =====
+function renderCart() {
+  const ul = $('#cart');
+  if (!cart.length) {
+    ul.innerHTML = '<li class="empty" style="display:block">まだ何もありません。<br>写真を撮るか、商品を押してください。</li>';
+    orderDiscount = null;
+  } else {
+    ul.innerHTML = cart.map(l => {
+      const p = prodById(l.productId); if (!p) return '';
+      const t = ptype(p);
+      let detail = '';
+      if (t === 'fixed') detail = `${yen(p.price)} × ${l.qty}`;
+      else if (t === 'perUnit') detail = l.enteredQty == null ? '<span class="need">量を入れてください</span>' : `${l.enteredQty}${parseUnit(p.perUnit).suffix}（${priceText(p)}）`;
+      else detail = l.enteredAmount == null ? `<span class="need">${unpriced(p) ? '価格未設定：' : ''}金額を入れてください</span>` : (unpriced(p) ? '価格未設定・金額入力' : '金額入力');
+      if (l.discount) detail += ` <span class="disc">${discText(l.discount)}（−${yen(lineDisc(l)).slice(1)}）</span>`;
+      const opts = (p.options || []).map(o => `<button class="opt ${l.options.includes(o) ? 'on' : ''}" data-act="opt" data-opt="${esc(o)}">${esc(o)}</button>`).join('');
+      const ctrls = t === 'fixed'
+        ? `<button class="qbtn" data-act="dec" aria-label="ひとつ減らす">−</button><span class="qty">${l.qty}</span><button class="qbtn" data-act="inc" aria-label="ひとつ増やす">＋</button>`
+        : `<button class="qbtn del" style="color:var(--ink);border-color:var(--line)" data-act="input">${t === 'perUnit' ? '量を入れる' : '金額を入れる'}</button>`;
+      return `<li data-id="${l.id}" class="${l.id === lastAddedId ? 'new' : ''}">
+        <div class="nm">${CAT[p.category]?.sym || ''} ${esc(p.name)}<small>${detail}</small></div>
+        <div class="sub">${needsInput(l) ? '—' : yen(lineSubtotal(l))}</div>
+        <div class="ctrls">${ctrls}<span class="spacer"></span>${opts}<button class="qbtn del" style="color:var(--ok);border-color:#cfe8d6" data-act="disc">値引き</button><button class="qbtn del" data-act="del">削除</button></div></li>`;
+    }).join('');
+    const nl = ul.querySelector('li.new'); if (nl) nl.scrollIntoView({ block: 'nearest' });
+  }
+  lastAddedId = null;
+  $('#sumRows').innerHTML = orderDiscount && cart.length
+    ? `<div><span>小計</span><span>${yen(cartSubtotal())}</span></div><div class="disc"><span>全体の値引き（${discText(orderDiscount)}）</span><span>−${yen(orderDiscAmt()).slice(1)}</span></div>` : '';
+  $('#total').textContent = yen(cartTotal());
+  $('#count').textContent = cart.length ? `${cartCount()}点` : '';
+  $('#btnPay').disabled = !cart.length || cart.some(needsInput);
+  $('#btnPay').textContent = cart.some(needsInput) ? '量・金額を入れてください' : 'お会計へ';
+  $('#btnUndo').disabled = !undoStack.length;
+  $('#btnOrderDisc').disabled = !cart.length;
+  setStep(cart.length ? 3 : 1);
+}
+function setStep(n) { [1, 2, 3].forEach(i => $('#step' + i).classList.toggle('on', i === n)); }
+
+// ===== 数字入力（量り売り・金額・値引き・預かり・入出金） =====
+let padResolve = null, padStr = '', padMode = null;
+function askNumber(title, hint, initial, { discount = false, allowClear = false } = {}) {
+  padStr = initial ? String(initial) : '';
+  padMode = discount ? (discount.type || 'yen') : null;
+  $('#padTitle').textContent = title; $('#padHint').textContent = hint;
+  $('#padModes').classList.toggle('hidden', !discount);
+  document.querySelectorAll('#padModes .seg').forEach(b => b.classList.toggle('on', b.dataset.mode === padMode));
+  $('#padClear').classList.toggle('hidden', !allowClear);
+  renderPad(); show($('#padModal'));
+  return new Promise(r => { padResolve = r; });
+}
+function renderPad() { $('#padValue').textContent = padMode === 'pct' ? `${padStr || '0'} %` : (padStr || '0'); }
+function closePad(v) { hide($('#padModal')); const r = padResolve; padResolve = null; if (r) r(v); }
+function buildKeypad() {
+  const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '00', '0', '消す'];
+  $('#keypad').innerHTML = keys.map(k => `<button data-k="${k}">${k}</button>`).join('');
+  $('#keypad').addEventListener('click', e => {
+    const k = e.target.dataset.k; if (!k) return;
+    if (k === '消す') padStr = padStr.slice(0, -1);
+    else if (padStr.length < 7) padStr = (padStr + k).replace(/^0+(?=\d)/, '');
+    renderPad();
+  });
+  $('#padModes').addEventListener('click', e => {
+    const b = e.target.closest('.seg'); if (!b) return; padMode = b.dataset.mode;
+    document.querySelectorAll('#padModes .seg').forEach(x => x.classList.toggle('on', x === b)); renderPad();
+  });
+  $('#padCancel').onclick = () => closePad(undefined);
+  $('#padClear').onclick = () => closePad(null);
+  $('#padOk').onclick = () => {
+    const n = parseInt(padStr || '0', 10);
+    if (padMode) {
+      if (padMode === 'pct' && n > 100) { toast('100%までです'); return; }
+      closePad(n > 0 ? { type: padMode, value: n } : null);
+    } else closePad(n > 0 ? n : undefined);
+  };
+}
+
+// ===== たずねる（自前の確認画面：大きな文字・iPadのホーム画面でも同じ見た目） =====
+let askResolve = null, askReason = null;
+function ask(title, text, { yes = 'はい', reasons = null } = {}) {
+  $('#askTitle').textContent = title; $('#askText').textContent = text || '';
+  $('#askYes').textContent = yes;
+  askReason = null;
+  const box = $('#askReasons');
+  if (reasons) {
+    box.innerHTML = reasons.map(r => `<button data-r="${esc(r)}">${esc(r)}</button>`).join(''); show(box);
+    $('#askYes').disabled = true;
+  } else { hide(box); $('#askYes').disabled = false; }
+  show($('#askModal'));
+  return new Promise(r => { askResolve = r; });
+}
+function closeAsk(v) { hide($('#askModal')); const r = askResolve; askResolve = null; if (r) r(v); }
+
+async function inputForLine(l) {
+  const p = prodById(l.productId); if (!p) return;
+  const t = ptype(p);
+  if (t === 'perUnit') {
+    const u = parseUnit(p.perUnit);
+    const v = await askNumber(p.name, `量を入れてください（${u.suffix || '数'}）。${priceText(p)}`, l.enteredQty);
+    if (v != null) { snapshot(); l.enteredQty = v; }
+  } else if (t === 'open') {
+    const v = await askNumber(p.name, unpriced(p) ? '価格未設定の商品です。金額を入れてください（円）' : '金額を入れてください（円）', l.enteredAmount);
+    if (v != null) { snapshot(); l.enteredAmount = v; }
+  }
+  renderCart();
+}
+
+// ===== グリッドを押した =====
+async function onProductTap(p, btn) {
+  if (soldMode) {
+    p.soldOut = !p.soldOut; saveProducts(); renderGrid();
+    toast(p.soldOut ? `「${p.name}」を品切れにしました` : `「${p.name}」をありにもどしました`);
+    return;
+  }
+  if (p.soldOut && !(await ask('品切れの商品です', `「${p.name}」は品切れになっています。カートに入れますか？`, { yes: '入れる' }))) return;
+  snapshot();
+  const l = addProduct(p);
+  if (btn) { btn.classList.remove('flash'); void btn.offsetWidth; btn.classList.add('flash'); }
+  renderCart();
+  if (ptype(p) !== 'fixed') await inputForLine(l);
+}
+
+// ===== お会計 =====
+let received = null, payMethod = 'cash', lastSale = null;
+function presetsFor(total) { return [1000, 2000, 3000, 5000, 10000].filter(v => v > total).slice(0, 4); }
+function openPay() {
+  if (!cart.length || cart.some(needsInput)) return;
+  const total = cartTotal();
+  received = null; payMethod = 'cash';
+  $('#payTotal').textContent = yen(total);
+  $('#presets').innerHTML = `<button class="preset" data-v="${total}">ちょうど<small>${yen(total)}</small></button>` +
+    presetsFor(total).map(v => `<button class="preset" data-v="${v}">${yen(v)}</button>`).join('') +
+    `<button class="preset" data-v="other">ほかの金額</button>`;
+  setMethod('cash');
+  show($('#payView')); hide($('#doneView')); show($('#payModal'));
+}
+function setMethod(m) {
+  payMethod = m;
+  document.querySelectorAll('.method').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  const cash = m === 'cash';
+  $('#cashArea').classList.toggle('hidden', !cash);
+  $('#cashlessHint').classList.toggle('hidden', cash);
+  if (!cash) received = cartTotal(); else received = null;
+  document.querySelectorAll('.preset').forEach(b => b.classList.remove('on'));
+  hide($('#changePreview'));
+  $('#payOk').disabled = cash;
+}
+async function choosePreset(btn) {
+  let v = btn.dataset.v;
+  if (v === 'other') {
+    const n = await askNumber('おあずかり', 'お客さまから受け取った金額（円）');
+    if (n == null) return;
+    if (n < cartTotal()) { toast('合計より少ない金額です'); return; }
+    v = n;
+  }
+  received = Number(v);
+  document.querySelectorAll('.preset').forEach(b => b.classList.toggle('on', b === btn));
+  $('#changeValue').textContent = yen(received - cartTotal());
+  show($('#changePreview')); $('#payOk').disabled = false;
+}
+function nextSeq(day) {
+  const s = loadJSON(LS.seq, {}); s[day] = (s[day] || 0) + 1;
+  for (const k of Object.keys(s)) if (k < shiftDay(day, -7)) delete s[k];
+  saveJSON(LS.seq, s); return s[day];
+}
+function saleItemsFromCart() {
+  return cart.map(l => {
+    const p = prodById(l.productId);
+    return {
+      productId: p.id, name: p.name, category: CAT[p.category]?.label || p.category, priceType: ptype(p),
+      qty: l.qty, unitPrice: ptype(p) === 'fixed' ? p.price : null,
+      enteredQty: l.enteredQty, perUnit: p.perUnit || '', base: lineBase(l),
+      discount: l.discount, discountAmt: lineDisc(l), amount: lineSubtotal(l),
+      options: l.options, source: l.recognized ? '写真' : '手',
+    };
+  });
+}
+async function confirmPay() {
+  if (received == null) return;
+  $('#payOk').disabled = true;
+  const now = new Date(), day = dayOf(now), total = cartTotal();
+  const sale = {
+    id: uid(), kind: 'sale', no: nextSeq(day), day, datetime: now.toISOString(),
+    staff: currentStaff(), payMethod, items: saleItemsFromCart(),
+    subtotal: cartSubtotal(), orderDiscount, orderDiscountAmt: orderDiscAmt(), total,
+    received, change: received - total, count: cartCount(), status: 'ok',
+  };
+  try { await idb.put('sales', sale); } catch (e) { toast('保存できませんでした：' + e.message, 5000); $('#payOk').disabled = false; return; }
+  enqueue('sale', sale);
+  for (const it of sale.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
+  lastSale = sale;
+  $('#doneLabel').textContent = payMethod === 'cash' ? 'おつり' : METHODS[payMethod];
+  $('#doneChange').textContent = payMethod === 'cash' ? yen(sale.change) : yen(total);
+  $('#doneSub').textContent = `No.${sale.no} ・ お買い上げ ${sale.count}点 ・ ${yen(total)}`;
+  hide($('#payView')); show($('#doneView'));
+  cart = []; orderDiscount = null; undoStack = []; renderCart();
+  if (sortMode === 'pop') renderGrid();
+  flushQueue();
+}
+
+// ===== レシート =====
+function receiptHTML(s, { reprint = false } = {}) {
+  const lines = s.items.map(it => {
+    const qtyText = it.priceType === 'perUnit' ? `${it.enteredQty}${parseUnit(it.perUnit).suffix}` : (it.unitPrice != null ? `${yen(it.unitPrice)} × ${Math.abs(it.qty)}` : '');
+    return `<div class="l"><span>${esc(it.name)}</span><span>${yen(it.base)}</span></div>` +
+      (qtyText ? `<div class="sm">${esc(qtyText)}</div>` : '') +
+      (it.options && it.options.length ? `<div class="sm">${esc(it.options.join('・'))}</div>` : '') +
+      (it.discountAmt ? `<div class="l sm"><span>${esc(discText(it.discount))}</span><span>−${yen(Math.abs(it.discountAmt)).slice(1)}</span></div>` : '');
+  }).join('');
+  const isRefund = s.kind === 'refund';
+  return `<h1>${SHOP}</h1>
+    <div class="c">${isRefund ? '返品' : 'お買い上げ明細'}</div>
+    ${s.status === 'void' ? '<div class="stamp">取消</div>' : ''}${s.status === 'refunded' ? '<div class="stamp">返品済み</div>' : ''}
+    ${reprint ? '<div class="c sm">（再発行）</div>' : ''}
+    <div class="l"><span>${dtText(s.datetime)}</span><span>No.${s.no}</span></div>
+    ${s.staff ? `<div>担当：${esc(s.staff)}</div>` : ''}
+    <hr>${lines}<hr>
+    ${s.orderDiscountAmt ? `<div class="l"><span>小計</span><span>${yen(s.subtotal)}</span></div><div class="l"><span>${esc(discText(s.orderDiscount))}</span><span>−${yen(Math.abs(s.orderDiscountAmt)).slice(1)}</span></div>` : ''}
+    <div class="l big"><span>合計</span><span>${yen(s.total)}</span></div>
+    <div class="l"><span>点数</span><span>${Math.abs(s.count)}点</span></div>
+    <div class="l"><span>${esc(METHODS[s.payMethod] || s.payMethod)}${isRefund ? 'で返金' : ''}</span><span>${yen(isRefund ? -s.total : s.received)}</span></div>
+    ${s.payMethod === 'cash' && !isRefund ? `<div class="l"><span>おつり</span><span>${yen(s.change)}</span></div>` : ''}
+    ${isRefund && s.reason ? `<div>理由：${esc(s.reason)}</div>` : ''}
+    <hr><div class="c">${esc(settings.footer || '')}</div>`;
+}
+function openReceipt(s, opts) { $('#receipt').innerHTML = receiptHTML(s, opts); show($('#receiptModal')); }
+function printHTML(html) {
+  $('#printArea').innerHTML = `<div class="receipt">${html}</div>`;
+  setTimeout(() => window.print(), 50);
+}
+
+// ===== 送信（GAS）：オフラインや失敗は溜めて後で送る =====
+function getQueue() { return loadJSON(LS.queue, []); }
+function enqueue(type, data) { const q = getQueue(); q.push({ type, data, at: Date.now() }); saveJSON(LS.queue, q); renderQueueBadge(); }
+function renderQueueBadge() {
+  const n = getQueue().length, b = $('#queueBadge');
+  if (n && !isTrial()) { b.textContent = `未送信 ${n}件`; show(b); } else hide(b);
+  $('#setQueue').textContent = isTrial()
+    ? `お試しモードのため、GASには送りません（記録は端末に残ります。送信待ち ${n}件）。`
+    : (n ? `まだ送れていない記録が ${n}件 あります。` : '記録はすべて送れています。');
+}
+async function postGAS(payload, timeoutMs = 30000) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    // text/plain にして事前確認（CORS preflight）を起こさない
+    const r = await fetch(settings.url.trim(), {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ token: settings.token }, payload)), signal: ctl.signal, redirect: 'follow',
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'GASがエラーを返しました');
+    return j;
+  } finally { clearTimeout(t); }
+}
+let flushing = false;
+async function flushQueue({ manual = false } = {}) {
+  if (flushing || isTrial()) { renderQueueBadge(); return; }
+  if (!navigator.onLine) { renderQueueBadge(); if (manual) toast('いまはネットにつながっていません'); return; }
+  flushing = true;
+  try {
+    let q = getQueue();
+    while (q.length) {
+      const it = q[0];
+      await postGAS({ action: it.type, [it.type === 'sale' ? 'sale' : 'data']: it.data });
+      q = getQueue(); q.shift(); saveJSON(LS.queue, q);   // 送れた1件だけ消す
+    }
+    if (manual) toast('送りました');
+  } catch (e) {
+    if (manual) toast('送れませんでした：' + e.message, 4000);
+  } finally { flushing = false; renderQueueBadge(); }
+}
+
+// ===== 写真→認識 =====
+async function onPhotoChosen(file) {
+  if (!file) return;
+  setStep(2);
+  $('#busyText').textContent = '見ています…'; show($('#busyModal'));
+  let dataUrl, items;
+  try {
+    dataUrl = await shrink(file, 1024, 0.8);
+    items = isTrial() ? await mockRecognize() : await gasRecognize(dataUrl);
+  } catch (e) {
+    hide($('#busyModal'));
+    toast('うまく見られませんでした。商品を手で押してください。（' + e.message + '）', 4500);
+    setStep(cart.length ? 3 : 1);
+    return;
+  }
+  hide($('#busyModal'));
+  openRec(dataUrl, items);
+}
+async function mockRecognize() {
+  await new Promise(r => setTimeout(r, 700));
+  const pool = products.filter(p => !p.hidden && ptype(p) === 'fixed');
+  const picked = pool.sort(() => Math.random() - 0.5).slice(0, Math.min(3, pool.length));
+  const confs = [0.95, 0.7, 0.4];
+  const out = picked.map((p, i) => ({ name: p.name, qty: i === 0 ? 2 : 1, confidence: confs[i] }));
+  out.push({ name: 'お試しのわからない商品', qty: 1, confidence: 0.3 });
+  return out;
+}
+async function gasRecognize(dataUrl) {
+  const visible = products.filter(p => !p.hidden);
+  const samples = [];
+  if (settings.sendSamples) {
+    for (const p of visible) for (const pid of (p.photoIds || []).slice(0, 2)) {
+      const v = await getPhoto(pid); if (v) samples.push({ name: p.name, image: b64of(v) });
+    }
+  }
+  const j = await postGAS({
+    action: 'recognize', image: b64of(dataUrl), names: visible.map(p => p.name),
+    descs: Object.fromEntries(visible.filter(p => p.desc).map(p => [p.name, p.desc])), samples,
+  }, 60000);
+  return Array.isArray(j.items) ? j.items : [];
+}
+function matchProduct(name) {
+  const n = norm(name);
+  const vis = products.filter(p => !p.hidden);
+  return vis.find(p => norm(p.name) === n) || vis.find(p => n && (norm(p.name).includes(n) || n.includes(norm(p.name)))) || null;
+}
+// 信頼度の段階（ケーキは基準を高めに）
+function confLevel(c, category) {
+  const [hi, mid] = category === 'cake' ? [0.92, 0.75] : [0.85, 0.6];
+  return c >= hi ? 'high' : c >= mid ? 'mid' : 'low';
+}
+let recRows = [];
+function openRec(dataUrl, items) {
+  $('#recPhoto').src = dataUrl;
+  recRows = items.map(it => {
+    const p = matchProduct(it.name);
+    return { id: uid(), productId: p ? p.id : null, rawName: it.name, qty: Math.max(1, parseInt(it.qty, 10) || 1), confidence: Number(it.confidence ?? 0.5) };
+  });
+  renderRec(); show($('#recModal'));
+}
+function renderRec() {
+  const box = $('#recList');
+  if (!recRows.length) { box.innerHTML = '<div class="empty">見つかりませんでした。「＋ 商品をたす」か、商品を手で押してください。</div>'; return; }
+  box.innerHTML = recRows.map(r => {
+    const p = r.productId ? prodById(r.productId) : null;
+    const lv = p ? confLevel(r.confidence, p.category) : 'low';
+    const mark = { high: '●', mid: '▲', low: '✕' }[lv];
+    const pct = Math.round(r.confidence * 100);
+    const name = p ? `${CAT[p.category]?.sym || ''} ${esc(p.name)}` : '？ わからない商品';
+    const sub = p ? `${esc(priceText(p))} ・ 自信 ${pct}%${p.soldOut ? ' ・ 品切れ中' : ''}` : `「${esc(r.rawName)}」は登録にありません。えらび直してください`;
+    return `<div class="reccard ${lv}" data-id="${r.id}">
+      <span class="mark">${mark}</span><div class="nm">${name}<small>${sub}</small></div>
+      <button class="btn ghost small" data-act="pick">えらび直す</button>
+      <div class="ctrls">
+        <button class="qbtn" data-act="dec">−</button><span class="qty">${r.qty}</span><button class="qbtn" data-act="inc">＋</button>
+        <span class="spacer"></span><button class="qbtn del" data-act="del">外す</button>
+      </div></div>`;
+  }).join('');
+}
+let pickResolve = null;
+function pickProduct() {
+  $('#pickGrid').innerHTML = CATS.map(c => {
+    const list = products.filter(p => p.category === c.id && !p.hidden);
+    return list.length ? `<div class="admhead" style="grid-column:1/-1">${c.sym} ${c.label}</div>` + list.map(p => productButton(p)).join('') : '';
+  }).join('');
+  fillPhotos($('#pickGrid'));
+  show($('#pickModal'));
+  return new Promise(r => { pickResolve = r; });
+}
+function closePick(v) { hide($('#pickModal')); const r = pickResolve; pickResolve = null; if (r) r(v); }
+async function recToCart() {
+  const ok = recRows.filter(r => r.productId);
+  const skipped = recRows.length - ok.length;
+  snapshot();
+  const needs = [];
+  for (const r of ok) {
+    const p = prodById(r.productId);
+    if (ptype(p) === 'fixed') addProduct(p, { confidence: r.confidence, recognized: true, qty: r.qty });
+    else for (let i = 0; i < r.qty; i++) needs.push(addProduct(p, { confidence: r.confidence, recognized: true }));
+  }
+  hide($('#recModal')); renderCart();
+  if (skipped) toast(`わからない商品 ${skipped}件 は入れていません。手で押してください。`, 4000);
+  for (const l of needs) await inputForLine(l);
+}
+
+// ===== 取引の履歴 =====
+let hsDay = today(), txOpen = null;
+async function renderHistory() {
+  $('#hsDay').textContent = hsDay;
+  const list = (await idb.byDay('sales', hsDay)).sort((a, b) => b.datetime.localeCompare(a.datetime));
+  $('#hsList').innerHTML = list.length ? list.map(s => `<li data-id="${s.id}">
+      <span>${timeOf(s.datetime)}</span><span>No.${s.no}</span>
+      <span>${esc(s.items.map(i => i.name).slice(0, 2).join('、'))}${s.items.length > 2 ? ' ほか' : ''}
+        ${s.kind === 'refund' ? '<span class="tag refund">返品</span>' : ''}${s.status === 'void' ? '<span class="tag void">取消</span>' : ''}${s.status === 'refunded' ? '<span class="tag refund">返品済み</span>' : ''}
+        <span class="tag">${esc(METHODS[s.payMethod] || '')}</span>${s.staff ? `<span class="tag">${esc(s.staff)}</span>` : ''}</span>
+      <span class="amt ${s.status === 'void' ? 'voided' : ''}">${yen(s.total)}</span></li>`).join('')
+    : '<li class="empty" style="display:block">この日の取引はありません。</li>';
+}
+async function openTx(id) {
+  const s = await idb.get('sales', id); if (!s) return;
+  txOpen = s;
+  const rows = s.items.map(it => `<tr><td>${esc(it.name)}${it.options?.length ? `<br><small>${esc(it.options.join('・'))}</small>` : ''}</td>
+    <td class="n">${it.priceType === 'perUnit' ? esc(it.enteredQty + parseUnit(it.perUnit).suffix) : it.qty}</td>
+    <td class="n">${it.discountAmt ? `<small>${esc(discText(it.discount))}</small><br>` : ''}${yen(it.amount)}</td><td>${esc(it.source || '')}</td></tr>`).join('');
+  $('#txBody').innerHTML = `<h2>No.${s.no} ${s.kind === 'refund' ? '<span class="tag refund">返品</span>' : ''}${s.status === 'void' ? '<span class="tag void">取消</span>' : ''}${s.status === 'refunded' ? '<span class="tag refund">返品済み</span>' : ''}</h2>
+    <p>${dtText(s.datetime)} ・ ${esc(METHODS[s.payMethod] || s.payMethod)}${s.staff ? ` ・ 担当 ${esc(s.staff)}` : ''}</p>
+    <table class="t"><tr><th>商品</th><th class="n">数</th><th class="n">金額</th><th>入れ方</th></tr>${rows}</table>
+    ${s.orderDiscountAmt ? `<p>全体の値引き（${esc(discText(s.orderDiscount))}）：−${yen(Math.abs(s.orderDiscountAmt)).slice(1)}</p>` : ''}
+    <p class="totalline"><b>合計 ${yen(s.total)}</b>${s.payMethod === 'cash' && s.kind === 'sale' ? ` ・ 預かり ${yen(s.received)} ・ おつり ${yen(s.change)}` : ''}</p>
+    ${s.reason ? `<p>理由：${esc(s.reason)}${s.voidAt ? `（${dtText(s.voidAt)}）` : ''}</p>` : ''}
+    ${s.refundOf ? `<p>元の取引：No.${esc(s.refundOfNo)}（${esc(s.refundOfDay)}）</p>` : ''}
+    ${s.refundId ? `<p>返品の取引：No.${esc(s.refundNo)}</p>` : ''}`;
+  const canAct = s.kind === 'sale' && s.status === 'ok';
+  $('#txVoid').classList.toggle('hidden', !canAct);
+  $('#txRefund').classList.toggle('hidden', !canAct);
+  show($('#txModal'));
+}
+const VOID_REASONS = ['打ち間違い', 'お客さまの都合', '会計のやり直し', 'その他'];
+const REFUND_REASONS = ['商品の不良', 'お客さまの都合', '品ちがい', 'その他'];
+async function voidTx() {
+  const s = txOpen;
+  const reason = await ask('取引の取消', `No.${s.no}（${yen(s.total)}）を取り消します。売上から外れます。理由をえらんでください。`, { yes: '取り消す', reasons: VOID_REASONS });
+  if (!reason) return;
+  s.status = 'void'; s.reason = reason; s.voidAt = new Date().toISOString(); s.voidStaff = currentStaff();
+  await idb.put('sales', s);
+  for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
+  enqueue('void', { id: s.id, status: 'void', reason, at: s.voidAt });
+  hide($('#txModal')); renderHistory(); flushQueue();
+  toast(`No.${s.no} を取り消しました`);
+}
+async function refundTx() {
+  const s = txOpen;
+  const reason = await ask('返品', `No.${s.no} を全部返品にします。${yen(s.total)} を${METHODS[s.payMethod]}で返してください。理由をえらんでください。`, { yes: '返品にする', reasons: REFUND_REASONS });
+  if (!reason) return;
+  const now = new Date(), day = dayOf(now);
+  const neg = v => v ? -v : 0;
+  const r = {
+    id: uid(), kind: 'refund', no: nextSeq(day), day, datetime: now.toISOString(), staff: currentStaff(),
+    payMethod: s.payMethod, reason, refundOf: s.id, refundOfNo: s.no, refundOfDay: s.day,
+    items: s.items.map(it => Object.assign({}, it, { qty: -it.qty, base: neg(it.base), discountAmt: neg(it.discountAmt), amount: neg(it.amount) })),
+    subtotal: -s.subtotal, orderDiscount: s.orderDiscount, orderDiscountAmt: neg(s.orderDiscountAmt), total: -s.total,
+    received: 0, change: 0, count: -s.count, status: 'ok',
+  };
+  s.status = 'refunded'; s.reason = reason; s.voidAt = r.datetime; s.refundId = r.id; s.refundNo = r.no;
+  await idb.put('sales', r); await idb.put('sales', s);
+  for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
+  enqueue('sale', r);
+  enqueue('void', { id: s.id, status: 'refunded', reason, at: r.datetime });
+  hide($('#txModal')); renderHistory(); flushQueue();
+  toast(`返品にしました（返品 No.${r.no}）`);
+}
+
+// ===== 点検・精算 =====
+let rpDay = today(), denomCounts = {};
+async function dayData(day) {
+  const sales = await idb.byDay('sales', day);
+  const cash = await idb.byDay('cash', day);
+  return { sales, cash };
+}
+function summarize(sales, cash) {
+  const live = sales.filter(s => s.status !== 'void');           // 取消は売上から外す（返品は元の取引＋マイナスの返品取引で相殺）
+  const sum = { gross: 0, count: 0, items: 0, disc: 0, byMethod: { cash: 0, card: 0, qr: 0 }, voidAmt: 0, voidCount: 0, refundAmt: 0, refundCount: 0, byProduct: {}, byStaff: {} };
+  for (const s of sales) if (s.status === 'void') { sum.voidAmt += s.total; sum.voidCount++; }
+  for (const s of live) {
+    sum.gross += s.total;
+    sum.byMethod[s.payMethod] = (sum.byMethod[s.payMethod] || 0) + s.total;
+    if (s.kind === 'refund') { sum.refundAmt += -s.total; sum.refundCount++; } else sum.count++;
+    sum.items += s.count;
+    sum.disc += (s.orderDiscountAmt || 0) + s.items.reduce((a, i) => a + (i.discountAmt || 0), 0);
+    const st = s.staff || '（なし）'; sum.byStaff[st] = (sum.byStaff[st] || 0) + s.total;
+    for (const it of s.items) {
+      const b = sum.byProduct[it.name] || (sum.byProduct[it.name] = { qty: 0, amount: 0 });
+      b.qty += it.qty; b.amount += it.amount;
+    }
+  }
+  const floatRec = cash.filter(c => c.type === 'float').sort((a, b) => b.at.localeCompare(a.at))[0];
+  sum.float = floatRec ? floatRec.amount : 0;
+  sum.cashIn = cash.filter(c => c.type === 'in').reduce((a, c) => a + c.amount, 0);
+  sum.cashOut = cash.filter(c => c.type === 'out').reduce((a, c) => a + c.amount, 0);
+  sum.expectedCash = sum.float + (sum.byMethod.cash || 0) + sum.cashIn - sum.cashOut;
+  sum.closes = cash.filter(c => c.type === 'close').sort((a, b) => a.at.localeCompare(b.at));
+  sum.moves = cash.filter(c => c.type !== 'close').sort((a, b) => a.at.localeCompare(b.at));
+  return sum;
+}
+function reportHTML(day, sum) {
+  const rank = Object.entries(sum.byProduct).filter(([, v]) => v.qty > 0).sort((a, b) => b[1].qty - a[1].qty || b[1].amount - a[1].amount);
+  return `<div class="kpis">
+      <div class="kpi"><span>売上合計</span><b>${yen(sum.gross)}</b></div>
+      <div class="kpi"><span>会計の件数</span><b>${sum.count}件</b></div>
+      <div class="kpi"><span>客単価</span><b>${sum.count ? yen(Math.round(sum.gross / sum.count)) : '—'}</b></div>
+      <div class="kpi"><span>売れた点数</span><b>${sum.items}点</b></div>
+    </div>
+    <table class="t">
+      <tr><th>しはらい方</th><th class="n">金額</th></tr>
+      ${Object.keys(METHODS).map(m => `<tr><td>${METHODS[m]}</td><td class="n">${yen(sum.byMethod[m] || 0)}</td></tr>`).join('')}
+      <tr><td>値引きの合計</td><td class="n">${yen(sum.disc)}</td></tr>
+      <tr><td>取消（${sum.voidCount}件）</td><td class="n">${yen(sum.voidAmt)}</td></tr>
+      <tr><td>返品（${sum.refundCount}件）</td><td class="n">${yen(sum.refundAmt)}</td></tr>
+    </table>
+    ${Object.keys(sum.byStaff).length > 1 || !sum.byStaff['（なし）'] ? `<h3>担当者別</h3><table class="t">${Object.entries(sum.byStaff).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${yen(v)}</td></tr>`).join('')}</table>` : ''}
+    <h3>よく売れた商品</h3>
+    <table class="t"><tr><th>順</th><th>商品</th><th class="n">数</th><th class="n">金額</th></tr>
+      ${rank.length ? rank.map(([n, v], i) => `<tr><td>${i + 1}</td><td>${esc(n)}</td><td class="n">${v.qty}</td><td class="n">${yen(v.amount)}</td></tr>`).join('') : '<tr><td colspan="4">まだありません</td></tr>'}
+    </table>`;
+}
+function denomTotal() { return DENOMS.reduce((a, d) => a + d * (parseInt(denomCounts[d], 10) || 0), 0); }
+let rpSum = null;
+async function renderReport() {
+  $('#rpDay').textContent = rpDay;
+  const { sales, cash } = await dayData(rpDay);
+  rpSum = summarize(sales, cash);
+  $('#rpSummary').innerHTML = reportHTML(rpDay, rpSum);
+  const TY = { float: '釣り銭準備金', in: '入金', out: '出金' };
+  $('#rpCash').innerHTML = `<table class="t">
+      <tr><td>釣り銭準備金</td><td class="n">${yen(rpSum.float)}</td></tr>
+      <tr><td>現金の売上</td><td class="n">${yen(rpSum.byMethod.cash || 0)}</td></tr>
+      <tr><td>入金</td><td class="n">${yen(rpSum.cashIn)}</td></tr>
+      <tr><td>出金</td><td class="n">−${yen(rpSum.cashOut).slice(1)}</td></tr>
+      <tr><th>レジにあるはずの現金</th><th class="n">${yen(rpSum.expectedCash)}</th></tr>
+    </table>
+    ${rpSum.moves.length ? `<p class="hint">${rpSum.moves.map(m => `${timeOf(m.at)} ${TY[m.type]} ${yen(m.amount)}${m.memo ? '（' + esc(m.memo) + '）' : ''}`).join('<br>')}</p>` : ''}
+    ${rpSum.closes.length ? `<p class="hint">${rpSum.closes.map(c => `${timeOf(c.at)} 締め：実数 ${yen(c.counted)}・差 ${c.diff >= 0 ? '+' : '−'}${yen(Math.abs(c.diff)).slice(1)}`).join('<br>')}</p>` : ''}`;
+  $('#rpDenoms').innerHTML = DENOMS.map(d => `<label class="denom"><span>${yen(d)}</span>×<input type="number" inputmode="numeric" min="0" data-d="${d}" value="${denomCounts[d] || ''}"></label>`).join('');
+  renderCloseResult();
+}
+function renderCloseResult() {
+  const counted = denomTotal(), diff = counted - rpSum.expectedCash;
+  const cls = diff === 0 ? 'zero' : diff > 0 ? 'plus' : 'minus';
+  $('#rpCloseResult').innerHTML = `数えた現金 <b>${yen(counted)}</b><br>差額 <span class="diff ${cls}">${diff === 0 ? 'ぴったり ±0' : (diff > 0 ? '多い +' : '足りない −') + yen(Math.abs(diff)).slice(1)}</span>`;
+}
+async function addCash(type) {
+  const titles = { float: '釣り銭準備金', in: '入金', out: '出金' };
+  const amount = await askNumber(titles[type], type === 'float' ? '朝、レジに入れたおつり用のお金（円）' : '金額（円）');
+  if (amount == null) return;
+  let memo = '';
+  if (type !== 'float') {
+    memo = await ask(titles[type] + 'の理由', '', { yes: '記録する', reasons: type === 'in' ? ['両替', '釣り銭の補充', 'その他'] : ['仕入れ・買い物', '両替', '銀行へ', 'その他'] });
+    if (!memo) return;
+  }
+  const rec = { id: uid(), type, day: rpDay, at: new Date().toISOString(), amount, memo, staff: currentStaff() };
+  await idb.put('cash', rec); enqueue('cash', rec); flushQueue();
+  renderReport(); toast(`${titles[type]} ${yen(amount)} を記録しました`);
+}
+async function saveClose() {
+  const counted = denomTotal();
+  if (!counted && !(await ask('現金が0円です', '数えた現金が0円のまま記録しますか？', { yes: '記録する' }))) return;
+  const rec = { id: uid(), type: 'close', day: rpDay, at: new Date().toISOString(), amount: counted, counted, expected: rpSum.expectedCash,
+    diff: counted - rpSum.expectedCash, denoms: Object.assign({}, denomCounts), staff: currentStaff(), sales: rpSum.gross, count: rpSum.count };
+  await idb.put('cash', rec); enqueue('cash', rec); flushQueue();
+  renderReport(); toast('レジ締めを記録しました');
+}
+
+// ===== CSV =====
+function csvCell(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function downloadCSV(name, rows) {
+  const text = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function exportCSV(kind) {
+  const all = $('#rpCsvAll').checked;
+  const sales = (all ? await idb.all('sales') : await idb.byDay('sales', rpDay)).sort((a, b) => a.datetime.localeCompare(b.datetime));
+  if (!sales.length) { toast('書き出す取引がありません'); return; }
+  const st = s => s.status === 'void' ? '取消' : s.status === 'refunded' ? '返品済み' : (s.kind === 'refund' ? '返品' : '');
+  const tag = all ? 'すべて' : rpDay;
+  if (kind === 'tx') {
+    const rows = [['日時', '日付', 'No', '取引ID', '種類', '状態', '理由', '担当', 'しはらい方', '点数', '小計', '全体の値引き', '合計', '預かり', 'おつり', '元の取引ID']];
+    for (const s of sales) rows.push([dtText(s.datetime), s.day, s.no, s.id, s.kind === 'refund' ? '返品' : '販売', st(s), s.reason || '', s.staff || '', METHODS[s.payMethod] || s.payMethod, s.count, s.subtotal, s.orderDiscountAmt || 0, s.total, s.received, s.change, s.refundOf || '']);
+    downloadCSV(`polレジ_取引_${tag}.csv`, rows);
+  } else {
+    const rows = [['日時', '日付', 'No', '取引ID', '状態', '商品名', 'カテゴリ', '数量', '単価', '量（量り売り）', '値引き前', '値引き', '金額', 'オプション', '入れ方', '担当', 'しはらい方']];
+    for (const s of sales) for (const it of s.items) rows.push([dtText(s.datetime), s.day, s.no, s.id, st(s), it.name, it.category, it.qty, it.unitPrice ?? '', it.enteredQty != null ? it.enteredQty + parseUnit(it.perUnit).suffix : '', it.base, it.discountAmt || 0, it.amount, (it.options || []).join('・'), it.source, s.staff || '', METHODS[s.payMethod] || s.payMethod]);
+    downloadCSV(`polレジ_明細_${tag}.csv`, rows);
+  }
+  toast('CSVを書き出しました');
+}
+
+// ===== 商品マスタ =====
+let editing = null;
+function renderAdmin() {
+  $('#admList').innerHTML = CATS.map(c => {
+    const list = products.filter(p => p.category === c.id);
+    return `<li class="admhead">${c.sym} ${c.label}（${list.length}）</li>` + list.map(p => `
+      <li data-id="${p.id}">
+        ${p.photoIds && p.photoIds[0] ? `<img data-photo="${p.photoIds[0]}" alt="">` : ''}
+        <div class="nm">${esc(p.name)}${p.hidden ? '（いまは売らない）' : ''}${p.soldOut ? '<span class="tag void">品切れ</span>' : ''}
+          <small><span class="${unpriced(p) ? 'unset' : ''}">${esc(priceText(p))}</span> ・ ${esc(p.unit)}${p.photoIds?.length ? ` ・ 見本写真${p.photoIds.length}枚` : ''}${p.priceSource ? ` ・ 値段の出どころ：${esc(p.priceSource)}` : ''}</small></div>
+        <button class="btn ghost small" data-act="edit">なおす</button>
+      </li>`).join('');
+  }).join('');
+  fillPhotos($('#admList'));
+}
+function openEdit(p) {
+  editing = p ? JSON.parse(JSON.stringify(p)) : normalizeProduct({ name: '', category: currentCat, _new: true });
+  editing._new = !p; editing._addedPhotos = []; editing._removedPhotos = [];
+  const f = $('#editForm');
+  f.name.value = editing.name; f.category.value = editing.category; f.priceType.value = editing.priceType;
+  f.price.value = editing.price || ''; f.perUnit.value = editing.perUnit || ''; f.unit.value = editing.unit || '個';
+  f.desc.value = editing.desc || '';
+  f.options.value = (editing.options || []).join('、'); f.hidden.checked = !!editing.hidden; f.soldOut.checked = !!editing.soldOut;
+  $('#editTitle').textContent = editing._new ? '新しい商品' : '商品をなおす';
+  $('#editDelete').classList.toggle('hidden', !!editing._new);
+  syncPriceFields(); renderEditPhotos(); show($('#editModal'));
+}
+function syncPriceFields() {
+  const t = $('#editForm').priceType.value;
+  $('#fPrice').classList.toggle('hidden', t === 'open');
+  $('#fUnit').classList.toggle('hidden', t !== 'perUnit');
+}
+async function renderEditPhotos() {
+  const row = $('#editPhotos');
+  row.innerHTML = editing.photoIds.map(id => `<div class="ph"><img data-photo="${id}" alt=""><button data-id="${id}" aria-label="写真を外す">×</button></div>`).join('') || '<span class="hint">写真なし</span>';
+  for (const img of row.querySelectorAll('img[data-photo]')) {
+    const id = img.dataset.photo;
+    const pending = editing._addedPhotos.find(a => a.id === id);
+    img.src = pending ? pending.data : (await getPhoto(id)) || '';
+  }
+  $('label[for=editPhotoFile]').classList.toggle('hidden', editing.photoIds.length >= 2);
+}
+async function saveEdit() {
+  const f = $('#editForm');
+  const name = f.name.value.trim();
+  if (!name) { toast('名前を入れてください'); return; }
+  if (products.some(p => p.id !== editing.id && p.name === name)) { toast('同じ名前の商品があります'); return; }
+  const priceType = f.priceType.value;
+  const price = parseInt(f.price.value, 10) || 0;
+  if (priceType === 'perUnit' && (price <= 0 || !f.perUnit.value.trim())) { toast('量り売りは値段と単位（例：100g）を入れてください', 3500); return; }
+  for (const a of editing._addedPhotos) if (editing.photoIds.includes(a.id)) { await idb.put('photos', a.data, a.id); photoCache.set(a.id, a.data); }
+  for (const id of editing._removedPhotos) { await idb.del('photos', id).catch(() => {}); photoCache.delete(id); }
+  const old = prodById(editing.id);
+  const p = normalizeProduct({
+    id: editing.id, name, category: f.category.value, priceType, price: priceType === 'open' ? 0 : price,
+    priceSource: old && old.price === price ? old.priceSource : (price ? '手入力' : ''),
+    unit: f.unit.value, perUnit: priceType === 'perUnit' ? f.perUnit.value.trim() : '', desc: f.desc.value.trim(),
+    options: f.options.value.split(/[、,，]/).map(s => s.trim()).filter(Boolean),
+    hidden: f.hidden.checked, soldOut: f.soldOut.checked, photoIds: editing.photoIds,
+  });
+  const i = products.findIndex(x => x.id === p.id);
+  if (i >= 0) products[i] = p; else products.push(p);
+  saveProducts(); hide($('#editModal')); renderAdmin(); renderGrid(); renderCart();
+  toast(priceType === 'fixed' && !price ? '保存しました（価格未設定）' : '保存しました');
+}
+async function deleteEdit() {
+  if (cart.some(l => l.productId === editing.id)) { toast('カートに入っている商品は消せません。先にカートから外してください。', 4000); return; }
+  if (!(await ask('商品を消す', `「${editing.name}」を消します。よろしいですか？（取引の記録は残ります）`, { yes: '消す' }))) return;
+  for (const id of editing.photoIds) { await idb.del('photos', id).catch(() => {}); photoCache.delete(id); }
+  products = products.filter(p => p.id !== editing.id);
+  saveProducts(); hide($('#editModal')); renderAdmin(); renderGrid();
+  toast('消しました');
+}
+async function exportJSON() {
+  const photos = {};
+  for (const p of products) for (const id of p.photoIds || []) { const v = await getPhoto(id); if (v) photos[id] = v; }
+  const data = { app: 'pol-register', version: 1, exportedAt: new Date().toISOString(), products, photos };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+  a.download = `polレジ_商品_${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('書き出しました');
+}
+const validProduct = p => p && typeof p.name === 'string' && p.name && CAT[p.category] && ['fixed', 'perUnit', 'open'].includes(p.priceType);
+async function importJSON(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { toast('JSONを読めませんでした'); return; }
+  const list = Array.isArray(data) ? data : data.products;
+  if (!Array.isArray(list) || !list.length || !list.every(validProduct)) { toast('polレジの商品ファイルではないようです'); return; }
+  if (!(await ask('商品の読み込み', `商品 ${list.length}件 を読み込みます。いまの商品は入れ替わります（取引の記録は残ります）。`, { yes: '読み込む' }))) return;
+  cart = []; orderDiscount = null; undoStack = [];
+  await idb.clear('photos').catch(() => {}); photoCache.clear();
+  const photos = data.photos || {};
+  products = list.map(p => normalizeProduct(Object.assign({}, p, { photoIds: (p.photoIds || []).filter(id => photos[id]) })));
+  for (const p of products) for (const id of p.photoIds) await idb.put('photos', photos[id], id);
+  saveProducts(); renderAdmin(); renderGrid(); renderCart();
+  toast(`${products.length}件 読み込みました`);
+}
+
+// ===== 設定・担当 =====
+function renderStaffSel() {
+  const cur = currentStaff();
+  const list = settings.staff || [];
+  const sel = $('#staffSel');
+  sel.innerHTML = `<option value="">担当：なし</option>` + list.map(s => `<option value="${esc(s)}" ${s === cur ? 'selected' : ''}>担当：${esc(s)}</option>`).join('');
+  sel.classList.toggle('hidden', !list.length);
+  if (cur && !list.includes(cur)) saveJSON(LS.staff, '');
+}
+function openSettings() {
+  $('#setUrl').value = settings.url; $('#setToken').value = settings.token;
+  $('#setStaff').value = (settings.staff || []).join('、'); $('#setFooter').value = settings.footer || '';
+  $('#setBig').checked = settings.big; $('#setSamples').checked = settings.sendSamples;
+  $('#setEnv').textContent = window.isSecureContext
+    ? 'https で開いています：ネットが切れても画面が動きます。'
+    : 'http で開いています（MacのLANなど）：オフライン用のしくみは使っていません。データは端末に保存されます。';
+  renderQueueBadge(); show($('#settingsModal'));
+}
+function saveSettings() {
+  const url = $('#setUrl').value.trim();
+  if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { toast('GASのURL（https://script.google.com/…）を入れてください', 4000); return false; }
+  settings = {
+    url, token: $('#setToken').value.trim(), big: $('#setBig').checked, sendSamples: $('#setSamples').checked,
+    staff: $('#setStaff').value.split(/[、,，]/).map(s => s.trim()).filter(Boolean), footer: $('#setFooter').value.trim(),
+  };
+  saveJSON(LS.settings, settings); applySettings(); return true;
+}
+function applySettings() {
+  document.body.classList.toggle('big', settings.big);
+  $('#modeBadge').classList.toggle('hidden', !isTrial());
+  renderStaffSel(); renderQueueBadge();
+}
+
+// ===== 画面スリープを止める（https で対応している時だけ） =====
+async function keepAwake() {
+  try { if (window.isSecureContext && 'wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); } catch { /* 何もしない */ }
+}
+
+// ===== イベント =====
+function bind() {
+  $('#catTabs').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; currentCat = b.dataset.cat; $('#search').value = ''; renderGrid(); });
+  $('#grid').addEventListener('click', e => { const b = e.target.closest('.pbtn'); if (!b) return; const p = prodById(b.dataset.id); if (p) onProductTap(p, b); });
+  $('#search').addEventListener('input', renderGrid);
+  $('#btnSort').onclick = () => { sortMode = sortMode === 'pop' ? 'reg' : 'pop'; saveJSON(LS.sort, sortMode); renderGrid(); };
+  $('#btnSoldMode').onclick = () => { soldMode = true; show($('#soldModeBar')); };
+  $('#btnSoldDone').onclick = () => { soldMode = false; hide($('#soldModeBar')); };
+  $('#staffSel').onchange = e => saveJSON(LS.staff, e.target.value);
+
+  $('#cart').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const l = cart.find(x => x.id === b.closest('li').dataset.id); if (!l) return;
+    const act = b.dataset.act;
+    if (act === 'input') { inputForLine(l); return; }
+    if (act === 'disc') {
+      const d = await askNumber('この商品の値引き', `${prodById(l.productId).name}（${yen(lineBase(l))}）`, l.discount?.value, { discount: l.discount || { type: 'yen' }, allowClear: !!l.discount });
+      if (d === undefined) return;
+      if (d && d.type === 'yen' && d.value > lineBase(l)) { toast('金額より大きい値引きはできません'); return; }
+      snapshot(); l.discount = d; renderCart(); return;
+    }
+    snapshot();
+    if (act === 'inc') l.qty++;
+    else if (act === 'dec') { if (l.qty <= 1) cart = cart.filter(x => x !== l); else l.qty--; }
+    else if (act === 'del') cart = cart.filter(x => x !== l);
+    else if (act === 'opt') { const o = b.dataset.opt; l.options = l.options.includes(o) ? l.options.filter(x => x !== o) : [...l.options, o]; }
+    renderCart();
+  });
+  $('#btnOrderDisc').onclick = async () => {
+    const d = await askNumber('会計全体の値引き', `小計 ${yen(cartSubtotal())}`, orderDiscount?.value, { discount: orderDiscount || { type: 'yen' }, allowClear: !!orderDiscount });
+    if (d === undefined) return;
+    if (d && d.type === 'yen' && d.value > cartSubtotal()) { toast('小計より大きい値引きはできません'); return; }
+    snapshot(); orderDiscount = d; renderCart();
+  };
+  $('#btnUndo').onclick = undo;
+  $('#btnClear').onclick = async () => { if (cart.length && await ask('やり直す', 'おかいものを全部消して、最初からにします。', { yes: '消す' })) { snapshot(); cart = []; orderDiscount = null; renderCart(); } };
+  $('#btnPay').onclick = openPay;
+
+  $('#camInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };
+  $('#libInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };
+
+  $('#recList').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const r = recRows.find(x => x.id === b.closest('.reccard').dataset.id); if (!r) return;
+    const act = b.dataset.act;
+    if (act === 'inc') r.qty++;
+    else if (act === 'dec') r.qty = Math.max(1, r.qty - 1);
+    else if (act === 'del') recRows = recRows.filter(x => x !== r);
+    else if (act === 'pick') { const p = await pickProduct(); if (p) { r.productId = p.id; r.confidence = 1; } }
+    renderRec();
+  });
+  $('#recAdd').onclick = async () => { const p = await pickProduct(); if (p) { recRows.push({ id: uid(), productId: p.id, rawName: p.name, qty: 1, confidence: 1 }); renderRec(); } };
+  $('#recCancel').onclick = () => { hide($('#recModal')); setStep(cart.length ? 3 : 1); };
+  $('#recOk').onclick = recToCart;
+  $('#pickGrid').addEventListener('click', e => { const b = e.target.closest('.pbtn'); if (b) closePick(prodById(b.dataset.id)); });
+  $('#pickCancel').onclick = () => closePick(null);
+
+  $('#askReasons').addEventListener('click', e => {
+    const b = e.target.closest('[data-r]'); if (!b) return;
+    askReason = b.dataset.r;
+    document.querySelectorAll('#askReasons button').forEach(x => x.classList.toggle('on', x === b));
+    $('#askYes').disabled = false;
+  });
+  $('#askNo').onclick = () => closeAsk(false);
+  $('#askYes').onclick = () => closeAsk(askReason || true);
+
+  $('#methods').addEventListener('click', e => { const b = e.target.closest('.method'); if (b) setMethod(b.dataset.m); });
+  $('#presets').addEventListener('click', e => { const b = e.target.closest('.preset'); if (b) choosePreset(b); });
+  $('#payBack').onclick = () => hide($('#payModal'));
+  $('#payOk').onclick = confirmPay;
+  $('#btnNext').onclick = () => hide($('#payModal'));
+  $('#btnDoneReceipt').onclick = () => lastSale && openReceipt(lastSale);
+  $('#rcClose').onclick = () => hide($('#receiptModal'));
+  $('#rcPrint').onclick = () => printHTML($('#receipt').innerHTML);
+
+  $('#btnHistory').onclick = () => { hsDay = today(); renderHistory(); show($('#historyModal')); };
+  $('#hsPrev').onclick = () => { hsDay = shiftDay(hsDay, -1); renderHistory(); };
+  $('#hsNext').onclick = () => { hsDay = shiftDay(hsDay, 1); renderHistory(); };
+  $('#hsClose').onclick = () => hide($('#historyModal'));
+  $('#hsList').addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) openTx(li.dataset.id); });
+  $('#txClose').onclick = () => hide($('#txModal'));
+  $('#txReceipt').onclick = () => openReceipt(txOpen, { reprint: true });
+  $('#txVoid').onclick = voidTx;
+  $('#txRefund').onclick = refundTx;
+
+  $('#btnReport').onclick = () => { rpDay = today(); denomCounts = {}; renderReport(); show($('#reportModal')); };
+  $('#rpPrev').onclick = () => { rpDay = shiftDay(rpDay, -1); denomCounts = {}; renderReport(); };
+  $('#rpNext').onclick = () => { rpDay = shiftDay(rpDay, 1); denomCounts = {}; renderReport(); };
+  $('#rpClose').onclick = () => hide($('#reportModal'));
+  $('#rpFloat').onclick = () => addCash('float');
+  $('#rpIn').onclick = () => addCash('in');
+  $('#rpOut').onclick = () => addCash('out');
+  $('#rpDenoms').addEventListener('input', e => { const d = e.target.dataset.d; if (d) { denomCounts[d] = e.target.value; renderCloseResult(); } });
+  $('#rpCloseSave').onclick = saveClose;
+  $('#rpPrint').onclick = () => printHTML(`<h1>${SHOP}</h1><div class="c">日報 ${rpDay}</div><hr>${$('#rpSummary').innerHTML}<hr>${$('#rpCash').innerHTML}`);
+  $('#rpCsvTx').onclick = () => exportCSV('tx');
+  $('#rpCsvItems').onclick = () => exportCSV('items');
+
+  $('#btnAdmin').onclick = () => { renderAdmin(); show($('#adminModal')); };
+  $('#admClose').onclick = () => hide($('#adminModal'));
+  $('#admNew').onclick = () => openEdit(null);
+  $('#admList').addEventListener('click', e => { const b = e.target.closest('[data-act=edit]'); if (b) openEdit(prodById(b.closest('li').dataset.id)); });
+  $('#admExport').onclick = exportJSON;
+  $('#admImportFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importJSON(f); };
+  $('#admReset').onclick = async () => {
+    if (cart.length) { toast('カートを空にしてから行ってください'); return; }
+    if (!(await ask('最初の商品にもどす', 'いまの商品をすべて消して、HPから拾った最初の商品にもどします（取引の記録は残ります）。', { yes: 'もどす' }))) return;
+    try { products = await loadSeed(); saveProducts(); renderAdmin(); renderGrid(); toast('最初の商品にもどしました'); }
+    catch (e) { toast(e.message, 4000); }
+  };
+  $('#editForm').priceType.onchange = syncPriceFields;
+  $('#editSave').onclick = saveEdit;
+  $('#editCancel').onclick = () => hide($('#editModal'));
+  $('#editDelete').onclick = deleteEdit;
+  $('#editPhotoFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f || editing.photoIds.length >= 2) return;
+    try {
+      const data = await shrink(f, 384, 0.75); const id = uid();
+      editing._addedPhotos.push({ id, data }); editing.photoIds.push(id); renderEditPhotos();
+    } catch (err) { toast(err.message); }
+  };
+  $('#editPhotos').addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    editing.photoIds = editing.photoIds.filter(x => x !== b.dataset.id);
+    if (!editing._addedPhotos.some(a => a.id === b.dataset.id)) editing._removedPhotos.push(b.dataset.id);
+    renderEditPhotos();
+  });
+
+  $('#btnSettings').onclick = openSettings;
+  $('#setClose').onclick = () => { if (saveSettings()) { hide($('#settingsModal')); flushQueue(); } };
+  $('#setFlush').onclick = () => { if (saveSettings()) flushQueue({ manual: true }); };
+
+  window.addEventListener('online', () => flushQueue());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); flushQueue(); } });
+  setInterval(() => { if (getQueue().length) flushQueue(); }, 60000);
+}
+
+// ===== はじめ =====
+async function init() {
+  buildKeypad(); bind(); applySettings();
+  if (!Array.isArray(products)) {
+    try { products = await loadSeed(); } catch (e) { products = []; toast('最初の商品を読めませんでした。「商品」から登録してください。', 5000); }
+    saveProducts();
+  }
+  try {
+    for (const s of await idb.all('sales')) if (s.status === 'ok' && s.kind === 'sale') for (const it of s.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
+  } catch (e) { console.warn(e); }
+  renderGrid(); renderCart();
+  keepAwake(); flushQueue();
+  // service worker は https（か localhost）の時だけ。http のLANでは使わない
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('service worker 登録失敗', err));
+  }
+}
+init();

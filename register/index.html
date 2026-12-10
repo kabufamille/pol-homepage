@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="polレジ">
+<meta name="theme-color" content="#ed8cb3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css?v=3">
+<title>polレジ</title>
+</head>
+<body>
+<div id="app">
+  <!-- 上の帯：3ステップ・担当・メニュー -->
+  <header class="topbar">
+    <div class="brand">pol</div>
+    <ol class="steps" aria-label="すすめかた">
+      <li id="step1">① 撮る</li>
+      <li id="step2">② 確認</li>
+      <li id="step3">③ お会計</li>
+    </ol>
+    <div id="modeBadge" class="badge hidden">お試しモード</div>
+    <div id="queueBadge" class="badge warn hidden"></div>
+    <select id="staffSel" class="staffsel" aria-label="担当"></select>
+    <button class="btn ghost small" id="btnHistory">履歴</button>
+    <button class="btn ghost small" id="btnReport">点検・精算</button>
+    <button class="btn ghost small" id="btnAdmin">商品</button>
+    <button class="btn ghost small" id="btnSettings">設定</button>
+  </header>
+
+  <main class="layout">
+    <!-- 左：撮る＋さがす＋商品グリッド -->
+    <section class="left">
+      <div class="camerarow">
+        <label class="btn camera big" for="camInput">📷 トレーを撮る</label>
+        <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+        <label class="btn ghost" for="libInput">写真をえらぶ</label>
+        <input id="libInput" type="file" accept="image/*" hidden>
+      </div>
+      <div class="searchrow">
+        <input id="search" type="search" placeholder="🔍 商品をさがす" autocomplete="off">
+        <button class="btn ghost small" id="btnSort">登録順</button>
+        <button class="btn ghost small" id="btnSoldMode">品切れを切り替える</button>
+      </div>
+      <div id="soldModeBar" class="modebar hidden">品切れを切り替え中：商品を押すと「品切れ」⇔「あり」が変わります。<button class="btn small" id="btnSoldDone">終わる</button></div>
+      <nav class="tabs" id="catTabs"></nav>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <!-- 右：カートと合計 -->
+    <section class="right">
+      <div class="carthead">
+        <h2>おかいもの</h2>
+        <button class="btn ghost small" id="btnUndo" disabled>ひとつ戻す</button>
+        <button class="btn ghost small" id="btnClear">やり直す</button>
+      </div>
+      <ul class="cart" id="cart"></ul>
+      <div class="sumrows" id="sumRows"></div>
+      <div class="totalbox">
+        <button class="btn ghost small" id="btnOrderDisc">全体を値引き</button>
+        <div class="totallabel">ごうけい <span id="count"></span></div>
+        <div class="total" id="total">¥0</div>
+      </div>
+      <button class="btn primary huge" id="btnPay" disabled>お会計へ</button>
+    </section>
+  </main>
+</div>
+
+<!-- 確認カード（認識結果） -->
+<div class="modal hidden" id="recModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <h2>② 確認してください</h2>
+    <p class="hint">ちがう所は直してから「カートへ入れる」を押してください。</p>
+    <div class="recbody">
+      <img id="recPhoto" alt="撮った写真">
+      <div class="reclist" id="recList"></div>
+    </div>
+    <div class="legend">
+      <span class="conf high">● たぶん正しい</span>
+      <span class="conf mid">▲ たしかめて</span>
+      <span class="conf low">✕ あやしい</span>
+    </div>
+    <div class="row">
+      <button class="btn ghost" id="recAdd">＋ 商品をたす</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="recCancel">やめる</button>
+      <button class="btn primary" id="recOk">カートへ入れる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 認識中 -->
+<div class="modal hidden" id="busyModal">
+  <div class="sheet small center">
+    <div class="spinner"></div>
+    <p id="busyText">見ています…</p>
+  </div>
+</div>
+
+<!-- 数字入力 -->
+<div class="modal hidden top" id="padModal" role="dialog" aria-modal="true">
+  <div class="sheet small">
+    <h2 id="padTitle"></h2>
+    <p class="hint" id="padHint"></p>
+    <div class="padmodes hidden" id="padModes">
+      <button class="seg on" data-mode="yen">円引き</button><button class="seg" data-mode="pct">％引き</button>
+    </div>
+    <div class="padvalue" id="padValue">0</div>
+    <div class="keypad" id="keypad"></div>
+    <div class="row">
+      <button class="btn ghost" id="padCancel">やめる</button>
+      <button class="btn ghost hidden" id="padClear">値引きをやめる</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="padOk">決める</button>
+    </div>
+  </div>
+</div>
+
+<!-- たずねる（はい／いいえ・理由えらび） -->
+<div class="modal hidden top2" id="askModal" role="dialog" aria-modal="true">
+  <div class="sheet small">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="reasons hidden" id="askReasons"></div>
+    <div class="row">
+      <button class="btn ghost" id="askNo">やめる</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="askYes">はい</button>
+    </div>
+  </div>
+</div>
+
+<!-- お会計 -->
+<div class="modal hidden" id="payModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div id="payView">
+      <div class="paytotal"><span>ごうけい</span><strong id="payTotal">¥0</strong></div>
+      <h3>しはらい方</h3>
+      <div class="methods" id="methods">
+        <button class="method on" data-m="cash">💴 現金</button>
+        <button class="method" data-m="card">💳 カード</button>
+        <button class="method" data-m="qr">📱 QR・電子マネー</button>
+      </div>
+      <div id="cashArea">
+        <h3>おあずかり</h3>
+        <div class="presets" id="presets"></div>
+        <div class="changebox hidden" id="changePreview">おつり <strong id="changeValue">¥0</strong></div>
+      </div>
+      <p class="hint hidden" id="cashlessHint">決済の機械で支払いが終わったのを見てから「これで会計する」を押してください。</p>
+      <div class="row">
+        <button class="btn ghost" id="payBack">もどる</button>
+        <span class="spacer"></span>
+        <button class="btn primary huge" id="payOk" disabled>これで会計する</button>
+      </div>
+    </div>
+    <div id="doneView" class="hidden center">
+      <div class="donecheck">✓</div>
+      <div class="donelabel" id="doneLabel">おつり</div>
+      <div class="donechange" id="doneChange">¥0</div>
+      <p class="donesub" id="doneSub"></p>
+      <p class="thanks">ありがとうございました</p>
+      <div class="row">
+        <button class="btn ghost big" id="btnDoneReceipt">🧾 レシート</button>
+        <span class="spacer"></span>
+        <button class="btn primary big" id="btnNext">つぎのお客さま</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- レシート -->
+<div class="modal hidden top" id="receiptModal" role="dialog" aria-modal="true">
+  <div class="sheet small">
+    <div id="receipt" class="receipt"></div>
+    <div class="row noprint">
+      <button class="btn ghost" id="rcClose">とじる</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="rcPrint">🖨 印刷する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 取引の履歴 -->
+<div class="modal hidden" id="historyModal" role="dialog" aria-modal="true">
+  <div class="sheet tall">
+    <div class="row">
+      <h2>取引の履歴</h2>
+      <span class="spacer"></span>
+      <button class="btn ghost small" id="hsPrev">◀ 前の日</button>
+      <strong id="hsDay"></strong>
+      <button class="btn ghost small" id="hsNext">次の日 ▶</button>
+      <button class="btn ghost" id="hsClose">とじる</button>
+    </div>
+    <ul class="txlist" id="hsList"></ul>
+  </div>
+</div>
+
+<!-- 取引の詳細 -->
+<div class="modal hidden" id="txModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div id="txBody"></div>
+    <div class="row">
+      <button class="btn ghost" id="txClose">とじる</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="txReceipt">🧾 レシート</button>
+      <button class="btn danger" id="txVoid">取消</button>
+      <button class="btn danger" id="txRefund">返品</button>
+    </div>
+  </div>
+</div>
+
+<!-- 点検・精算 -->
+<div class="modal hidden" id="reportModal" role="dialog" aria-modal="true">
+  <div class="sheet tall">
+    <div class="row">
+      <h2>点検・精算</h2>
+      <span class="spacer"></span>
+      <button class="btn ghost small" id="rpPrev">◀ 前の日</button>
+      <strong id="rpDay"></strong>
+      <button class="btn ghost small" id="rpNext">次の日 ▶</button>
+      <button class="btn ghost" id="rpClose">とじる</button>
+    </div>
+    <div class="reportbody">
+      <div id="rpSummary"></div>
+      <div class="closebox">
+        <h3>レジ締め・入金・出金</h3>
+        <div id="rpCash"></div>
+        <div class="row">
+          <button class="btn ghost" id="rpFloat">釣り銭準備金を入れる</button>
+          <button class="btn ghost" id="rpIn">入金</button>
+          <button class="btn ghost" id="rpOut">出金</button>
+        </div>
+        <h3>現金を数える</h3>
+        <div class="denoms" id="rpDenoms"></div>
+        <div class="closeresult" id="rpCloseResult"></div>
+        <div class="row">
+          <button class="btn primary" id="rpCloseSave">レジ締めを記録する</button>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn ghost" id="rpPrint">🖨 日報を印刷</button>
+      <button class="btn ghost" id="rpCsvTx">CSV（取引）</button>
+      <button class="btn ghost" id="rpCsvItems">CSV（明細）</button>
+      <label class="check"><input type="checkbox" id="rpCsvAll"> 全部の日</label>
+    </div>
+  </div>
+</div>
+
+<!-- 商品マスタ -->
+<div class="modal hidden" id="adminModal" role="dialog" aria-modal="true">
+  <div class="sheet tall">
+    <div class="row">
+      <h2>商品の登録</h2>
+      <span class="spacer"></span>
+      <button class="btn primary" id="admNew">＋ 新しい商品</button>
+      <button class="btn ghost" id="admClose">とじる</button>
+    </div>
+    <ul class="admlist" id="admList"></ul>
+    <div class="row">
+      <button class="btn ghost" id="admExport">書き出す（JSON）</button>
+      <label class="btn ghost" for="admImportFile">読み込む（JSON）</label>
+      <input type="file" id="admImportFile" accept="application/json,.json" hidden>
+      <span class="spacer"></span>
+      <button class="btn ghost small" id="admReset">最初の商品にもどす</button>
+    </div>
+  </div>
+</div>
+
+<!-- 商品の編集 -->
+<div class="modal hidden" id="editModal" role="dialog" aria-modal="true">
+  <div class="sheet tall">
+    <h2 id="editTitle">商品</h2>
+    <form id="editForm" class="form" onsubmit="return false">
+      <label>名前<input name="name" required maxlength="40"></label>
+      <label>カテゴリ
+        <select name="category">
+          <option value="bread">パン</option>
+          <option value="yaki">焼き菓子</option>
+          <option value="cake">ケーキ</option>
+        </select>
+      </label>
+      <label>値段の決め方
+        <select name="priceType">
+          <option value="fixed">固定（1つ ○円）</option>
+          <option value="perUnit">量り売り（○gで○円）</option>
+          <option value="open">金額入力（その場で決める）</option>
+        </select>
+      </label>
+      <label id="fPrice">値段（円・0なら「価格未設定」）<input name="price" type="number" inputmode="numeric" min="0" step="1"></label>
+      <label id="fUnit">量り売りの単位（例：100g）<input name="perUnit" placeholder="100g"></label>
+      <label>売る単位
+        <select name="unit">
+          <option value="個">個</option>
+          <option value="袋">袋</option>
+          <option value="箱">箱</option>
+          <option value="本">本</option>
+        </select>
+      </label>
+      <label>説明（認識の手がかりにも使う）<input name="desc" maxlength="120"></label>
+      <label>オプション（ケーキなど・「、」区切り）<input name="options" placeholder="メッセージプレート、ろうそく"></label>
+      <label class="check"><input type="checkbox" name="soldOut"> 品切れ</label>
+      <label class="check"><input type="checkbox" name="hidden"> いまは売らない（グリッドに出さない）</label>
+      <div class="photos">
+        <div>見本写真（なくてもよい・2枚まで）</div>
+        <div class="photorow" id="editPhotos"></div>
+        <label class="btn ghost small" for="editPhotoFile">写真をたす</label>
+        <input type="file" id="editPhotoFile" accept="image/*" hidden>
+      </div>
+    </form>
+    <div class="row">
+      <button class="btn danger" id="editDelete">消す</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="editCancel">やめる</button>
+      <button class="btn primary" id="editSave">保存する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 商品をえらぶ（確認カードの直し用） -->
+<div class="modal hidden" id="pickModal" role="dialog" aria-modal="true">
+  <div class="sheet tall">
+    <div class="row"><h2>どの商品ですか？</h2><span class="spacer"></span><button class="btn ghost" id="pickCancel">やめる</button></div>
+    <div class="grid" id="pickGrid"></div>
+  </div>
+</div>
+
+<!-- 設定 -->
+<div class="modal hidden" id="settingsModal" role="dialog" aria-modal="true">
+  <div class="sheet tall">
+    <h2>設定</h2>
+    <form class="form" onsubmit="return false">
+      <label>GASのURL（空ならお試しモード）<input id="setUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+      <label>合言葉（REGISTER_TOKEN と同じもの）<input id="setToken" type="text" autocomplete="off" autocapitalize="off"></label>
+      <label>担当者の名前（「、」区切り・なくてもよい）<input id="setStaff" placeholder="けんじ、みさよ"></label>
+      <label>レシートの下に書く言葉<input id="setFooter" maxlength="60" placeholder="またのお越しをお待ちしております"></label>
+      <label class="check"><input type="checkbox" id="setBig"> 大きな文字にする</label>
+      <label class="check"><input type="checkbox" id="setSamples" checked> 認識のときに見本写真も送る</label>
+    </form>
+    <p class="hint" id="setQueue"></p>
+    <p class="hint" id="setEnv"></p>
+    <div class="row">
+      <button class="btn ghost" id="setFlush">未送信をいま送る</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="setClose">保存してとじる</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+<!-- 印刷用（レシート・日報）。画面には出ない -->
+<div id="printArea" class="printarea"></div>
+
+<script src="app.js?v=3"></script>
+</body>
+</html>

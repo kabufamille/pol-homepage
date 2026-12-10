@@ -1,0 +1,520 @@
+{
+ "app": "pol-register",
+ "version": 1,
+ "source": "~/dev/pol-homepege（2026-12-10 時点）。価格はHPに書いてある金額だけ。0＝価格未設定。",
+ "products": [
+  {
+   "id": "hp-matcha-pound",
+   "name": "抹茶パウンドケーキ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 350,
+   "priceSource": "HPトップ「焼き菓子・パン」・products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "宇治抹茶を贅沢に使用した、香り高いパウンドケーキです。",
+   "photos": [
+    "assets/products/matcha-pound.jpg"
+   ]
+  },
+  {
+   "id": "hp-pound-cake",
+   "name": "プレーンパウンド",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 300,
+   "priceSource": "HPトップ「焼き菓子・パン」・products.json（パウンドケーキ）",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "シンプルながらも素材の味が引き立つ王道の味わい。",
+   "photos": [
+    "assets/products/pound-cake.jpg"
+   ]
+  },
+  {
+   "id": "hp-coffee-pound",
+   "name": "コーヒーパウンド",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 350,
+   "priceSource": "HPトップ「焼き菓子・パン」",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "コーヒーが香るしっとりとした生地にチョコチップを混ぜ込み、白いアイシングをかけて仕上げました。",
+   "photos": [
+    "assets/products/coffee-pound.jpg"
+   ]
+  },
+  {
+   "id": "hp-financier",
+   "name": "フィナンシェ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 280,
+   "priceSource": "HPトップ「焼き菓子・パン」・products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "焦がしバターのコクとアーモンドの香ばしさをお楽しみいただけます。",
+   "photos": [
+    "assets/products/financier.jpg"
+   ]
+  },
+  {
+   "id": "hp-caramel-financier",
+   "name": "キャラメルフィナンシェ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 300,
+   "priceSource": "HP products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "ほろ苦いキャラメルの風味をプラスした、コク深い味わいのフィナンシェです。",
+   "photos": []
+  },
+  {
+   "id": "hp-boule-de-neige",
+   "name": "ブールドネージュ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 280,
+   "priceSource": "HPトップ「焼き菓子・パン」・products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "口の中でほろほろと溶ける、雪のような口どけのクッキーです。",
+   "photos": [
+    "assets/products/boule-de-neige.jpg",
+    "assets/products/boule-de-neige-2.jpg"
+   ]
+  },
+  {
+   "id": "hp-boule-de-neige-cocoa",
+   "name": "ブールドネージュココア",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "ココアと全粒粉の生地を丸く焼き、粉糖をまぶしました。",
+   "photos": [
+    "assets/products/boule-de-neige-cocoa.jpg"
+   ]
+  },
+  {
+   "id": "hp-boule-de-neige-matcha",
+   "name": "ブールドネージュ抹茶",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "抹茶を合わせた、口の中でほろほろと溶けるクッキーです。",
+   "photos": []
+  },
+  {
+   "id": "hp-boule-de-neige-ichigo",
+   "name": "ブールドネージュイチゴ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "いちご色のブールドネージュ（通販ギフトの中身）。",
+   "photos": [
+    "assets/products/boule-de-neige-ichigo.jpg"
+   ]
+  },
+  {
+   "id": "hp-muffin",
+   "name": "マフィン",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 320,
+   "priceSource": "HPトップ「焼き菓子・パン」",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "外はカリッと中はしっとり。季節の実りがたっぷりのマフィンです。",
+   "photos": [
+    "assets/products/muffin.jpg"
+   ]
+  },
+  {
+   "id": "hp-diamant-cookie",
+   "name": "ディアマンクッキー",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 300,
+   "priceSource": "HPトップ「焼き菓子・パン」",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "ざくざくとした食感と、まぶした砂糖の輝きが楽しいクッキーです。",
+   "photos": [
+    "assets/products/diamant-cookie.jpg"
+   ]
+  },
+  {
+   "id": "hp-diamant-matcha-white",
+   "name": "ディアマン抹茶ホワイトチョコ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "全粒粉の生地に抹茶とホワイトチョコチップを合わせたディアマンです。",
+   "photos": [
+    "assets/products/matcha-white-choco.jpg"
+   ]
+  },
+  {
+   "id": "hp-diamant-cocoa-orange",
+   "name": "ディアマンココアオレンジ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "全粒粉とココアの生地に、オレンジピールとアーモンドプードルを合わせたディアマンです。",
+   "photos": []
+  },
+  {
+   "id": "hp-palmier",
+   "name": "パルミエ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "パイ生地に砂糖をまとわせ、ハートの形にこんがり焼き上げました。",
+   "photos": [
+    "assets/products/palmier.jpg"
+   ]
+  },
+  {
+   "id": "hp-caramel-banana",
+   "name": "キャラメルバナナ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "バナナとキャラメルを合わせた焼き菓子です。",
+   "photos": []
+  },
+  {
+   "id": "hp-chiffon",
+   "name": "シフォンケーキ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 280,
+   "priceSource": "HP products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "ふわふわしっとりとした食感のシフォンケーキです。",
+   "photos": []
+  },
+  {
+   "id": "hp-kouglof-chocolat",
+   "name": "クグロフショコラ",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 320,
+   "priceSource": "HP products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "チョコレートの甘みとナッツの香ばしさが詰まったクグロフです。",
+   "photos": []
+  },
+  {
+   "id": "hp-stollen",
+   "name": "レーズン酵母のコーヒーシュトレン",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "コーヒーが香る生地に、レーズン・クランベリー・イチジクとクルミ・アーモンドを合わせたシュトレンです。",
+   "photos": [
+    "assets/products/stollen.jpg"
+   ]
+  },
+  {
+   "id": "hp-stollen-pound",
+   "name": "シュトレン風パウンド",
+   "category": "yaki",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "通販ギフトの中身。断面にドライフルーツ、上に粉糖。",
+   "photos": [
+    "assets/products/stollen-pound.jpg"
+   ]
+  },
+  {
+   "id": "hp-focaccia",
+   "name": "ローズマリー酵母のオニオンチーズフォカッチャ",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 420,
+   "priceSource": "HPトップ「焼き菓子・パン」・products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "自家製酵母でじっくり発酵させた生地に、ペッパーをきかせました。",
+   "photos": [
+    "assets/products/focaccia.jpg"
+   ]
+  },
+  {
+   "id": "hp-scone",
+   "name": "酵母スコーン",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 350,
+   "priceSource": "HPトップ「焼き菓子・パン」",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "自家製酵母を使ったスコーン。外はさっくり、中はしっとり。",
+   "photos": [
+    "assets/products/scone.jpg"
+   ]
+  },
+  {
+   "id": "hp-pie-scone",
+   "name": "白神こだま酵母のパイスコーン",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "何層にも重なるパイ仕立てのスコーン。",
+   "photos": [
+    "assets/products/pie-scone.jpg"
+   ]
+  },
+  {
+   "id": "hp-sesame-cheese",
+   "name": "レーズン酵母のごまチーズ",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "ごまを練り込んだ生地に、チーズをのせて焼き上げました。",
+   "photos": [
+    "assets/products/sesame-cheese.jpg"
+   ]
+  },
+  {
+   "id": "hp-yogurt-maru",
+   "name": "ヨーグルト酵母の香ばしまるパン",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "丸パンに雑穀をたっぷりまぶして香ばしく焼き上げました。",
+   "photos": [
+    "assets/products/yogurt-maru.jpg"
+   ]
+  },
+  {
+   "id": "hp-strawberry-swirl",
+   "name": "いちご酵母の渦巻き",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "いちごが香る生地にドライストロベリーを巻き込んだ、季節限定のパンです。",
+   "photos": [
+    "assets/products/strawberry-swirl.jpg"
+   ]
+  },
+  {
+   "id": "hp-tuna-curry-focaccia",
+   "name": "レーズン酵母のツナカレーフォカッチャ",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "もっちりしたフォカッチャに、ツナカレーを合わせたお食事パンです。",
+   "photos": [
+    "assets/products/tuna-curry-focaccia.jpg"
+   ]
+  },
+  {
+   "id": "hp-fig-noir",
+   "name": "ドライイチジク酵母のフィグノア",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "ドライイチジクとくるみを混ぜ込みました。",
+   "photos": [
+    "assets/products/fig-noir.jpg"
+   ]
+  },
+  {
+   "id": "hp-mikan-white-choco",
+   "name": "みかん酵母の白チョコアーモンド",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "ホワイトチョコとアーモンドを合わせました。",
+   "photos": []
+  },
+  {
+   "id": "hp-maple-shio",
+   "name": "レーズン酵母のメープル塩パン",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "バターとメープルシュガーを合わせ、塩をきかせて焼き上げました。",
+   "photos": [
+    "assets/products/maple-shio.jpg"
+   ]
+  },
+  {
+   "id": "hp-meat-gratin",
+   "name": "ヨーグルト酵母のミートグラタンパン",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "豚挽き肉と玉ねぎのグラタンを合わせ、チーズをのせて焼き上げました。",
+   "photos": [
+    "assets/products/meat-gratin.jpg"
+   ]
+  },
+  {
+   "id": "hp-fromage-roll",
+   "name": "みかん酵母のフロマージュウールロール",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "クリームチーズとオレンジピールを合わせました。",
+   "photos": [
+    "assets/products/fromage-roll.jpg"
+   ]
+  },
+  {
+   "id": "hp-tea-melonpan",
+   "name": "りんご酵母の紅茶メロンパン",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 0,
+   "priceSource": "",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "紅茶の香るクッキー生地で包みました。",
+   "photos": [
+    "assets/products/tea-melonpan.jpg"
+   ]
+  },
+  {
+   "id": "hp-petit-pain",
+   "name": "プチパン",
+   "category": "bread",
+   "priceType": "fixed",
+   "price": 350,
+   "priceSource": "HP products.json",
+   "unit": "個",
+   "perUnit": "",
+   "options": [],
+   "hidden": false,
+   "desc": "",
+   "photos": []
+  }
+ ]
+}
