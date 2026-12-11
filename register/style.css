@@ -48,6 +48,14 @@ h3 { font-size: 1em; margin: .6em 0 .3em; }
 .steps li.on { background: var(--pol); color: #fff; }
 .badge { padding: 4px 10px; border-radius: 8px; background: #fff3c4; color: #7a5a00; font-size: .7em; font-weight: 700; }
 .badge.warn { background: #ffe0e0; color: var(--bad); }
+/* お試しモード（GASのURLなし）の目印：本物の認識と見分けるため */
+.badge.trial { background: #6b4fa0; color: #fff; }
+.trialnote { padding: 6px 10px; border-radius: 10px; background: #efe8fa; color: #4a3475; font-size: .8em; font-weight: 700; }
+.trialbanner { margin: 6px 0 10px; padding: 10px 14px; border-radius: 12px; background: #6b4fa0; color: #fff; font-size: .9em; line-height: 1.5; }
+.trialbanner b { display: block; font-size: 1.05em; }
+.reccard.trial { border-left-color: #6b4fa0; background: #f6f2fc; }
+.reccard.trial .mark { color: #6b4fa0; font-size: 1.1em; }
+.trialtag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 6px; background: #6b4fa0; color: #fff; font-size: .7em; vertical-align: middle; }
 
 /* ボタン */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;

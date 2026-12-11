@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#ed8cb3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <title>polレジ</title>
 </head>
 <body>
@@ -24,7 +24,7 @@
       <li id="step2">② 確認</li>
       <li id="step3">③ お会計</li>
     </ol>
-    <div id="modeBadge" class="badge hidden">お試しモード</div>
+    <div id="modeBadge" class="badge trial hidden">お試し中（写真は見ていません）</div>
     <div id="queueBadge" class="badge warn hidden"></div>
     <select id="staffSel" class="staffsel" aria-label="担当"></select>
     <button class="btn ghost small" id="btnHistory">履歴</button>
@@ -42,6 +42,7 @@
         <label class="btn ghost" for="libInput">写真をえらぶ</label>
         <input id="libInput" type="file" accept="image/*" hidden>
       </div>
+      <div id="trialCamNote" class="trialnote hidden">お試し中：撮っても写真は見ません。商品はでたらめに出ます。</div>
       <div class="searchrow">
         <input id="search" type="search" placeholder="🔍 商品をさがす" autocomplete="off">
         <button class="btn ghost small" id="btnSort">登録順</button>
@@ -75,12 +76,16 @@
 <div class="modal hidden" id="recModal" role="dialog" aria-modal="true">
   <div class="sheet">
     <h2>② 確認してください</h2>
+    <div id="recTrialBanner" class="trialbanner hidden">
+      <b>お試しモード：写真は見ていません。商品はでたらめに選んでいます。</b>
+      本物にするには「設定」→「GASのURL」と「合言葉」を入れてください。
+    </div>
     <p class="hint">ちがう所は直してから「カートへ入れる」を押してください。</p>
     <div class="recbody">
       <img id="recPhoto" alt="撮った写真">
       <div class="reclist" id="recList"></div>
     </div>
-    <div class="legend">
+    <div class="legend" id="recLegend">
       <span class="conf high">● たぶん正しい</span>
       <span class="conf mid">▲ たしかめて</span>
       <span class="conf low">✕ あやしい</span>
@@ -356,6 +361,6 @@
 <!-- 印刷用（レシート・日報）。画面には出ない -->
 <div id="printArea" class="printarea"></div>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

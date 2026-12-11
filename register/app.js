@@ -513,7 +513,7 @@ async function flushQueue({ manual = false } = {}) {
 async function onPhotoChosen(file) {
   if (!file) return;
   setStep(2);
-  $('#busyText').textContent = '見ています…'; show($('#busyModal'));
+  $('#busyText').textContent = isTrial() ? 'お試し中：写真は見ずに選んでいます…' : '見ています…'; show($('#busyModal'));
   let dataUrl, items;
   try {
     dataUrl = await shrink(file, 1024, 0.8);
@@ -565,8 +565,11 @@ function openRec(dataUrl, items) {
   $('#recPhoto').src = dataUrl;
   recRows = items.map(it => {
     const p = matchProduct(it.name);
-    return { id: uid(), productId: p ? p.id : null, rawName: it.name, qty: Math.max(1, parseInt(it.qty, 10) || 1), confidence: Number(it.confidence ?? 0.5) };
+    return { id: uid(), productId: p ? p.id : null, rawName: it.name, qty: Math.max(1, parseInt(it.qty, 10) || 1), confidence: Number(it.confidence ?? 0.5), trial: isTrial() };
   });
+  // お試しモードは写真を見ていないので、帯を出して自信の目安を隠す
+  $('#recTrialBanner').classList.toggle('hidden', !isTrial());
+  $('#recLegend').classList.toggle('hidden', isTrial());
   renderRec(); show($('#recModal'));
 }
 function renderRec() {
@@ -574,11 +577,13 @@ function renderRec() {
   if (!recRows.length) { box.innerHTML = '<div class="empty">見つかりませんでした。「＋ 商品をたす」か、商品を手で押してください。</div>'; return; }
   box.innerHTML = recRows.map(r => {
     const p = r.productId ? prodById(r.productId) : null;
-    const lv = p ? confLevel(r.confidence, p.category) : 'low';
-    const mark = { high: '●', mid: '▲', low: '✕' }[lv];
+    // お試しの候補は自信の％を出さない（数字があると本物に見えるため）
+    const lv = r.trial ? 'trial' : p ? confLevel(r.confidence, p.category) : 'low';
+    const mark = { high: '●', mid: '▲', low: '✕', trial: '試' }[lv];
     const pct = Math.round(r.confidence * 100);
-    const name = p ? `${CAT[p.category]?.sym || ''} ${esc(p.name)}` : '？ わからない商品';
-    const sub = p ? `${esc(priceText(p))} ・ 自信 ${pct}%${p.soldOut ? ' ・ 品切れ中' : ''}` : `「${esc(r.rawName)}」は登録にありません。えらび直してください`;
+    const name = (r.trial ? '<span class="trialtag">お試し</span>' : '') + (p ? `${CAT[p.category]?.sym || ''} ${esc(p.name)}` : '？ わからない商品');
+    const conf = r.trial ? '' : ` ・ 自信 ${pct}%`;
+    const sub = p ? `${esc(priceText(p))}${conf}${p.soldOut ? ' ・ 品切れ中' : ''}` : `「${esc(r.rawName)}」は登録にありません。えらび直してください`;
     return `<div class="reccard ${lv}" data-id="${r.id}">
       <span class="mark">${mark}</span><div class="nm">${name}<small>${sub}</small></div>
       <button class="btn ghost small" data-act="pick">えらび直す</button>
@@ -938,6 +943,7 @@ function saveSettings() {
 function applySettings() {
   document.body.classList.toggle('big', settings.big);
   $('#modeBadge').classList.toggle('hidden', !isTrial());
+  $('#trialCamNote').classList.toggle('hidden', !isTrial());
   renderStaffSel(); renderQueueBadge();
 }
 
@@ -994,7 +1000,7 @@ function bind() {
     if (act === 'inc') r.qty++;
     else if (act === 'dec') r.qty = Math.max(1, r.qty - 1);
     else if (act === 'del') recRows = recRows.filter(x => x !== r);
-    else if (act === 'pick') { const p = await pickProduct(); if (p) { r.productId = p.id; r.confidence = 1; } }
+    else if (act === 'pick') { const p = await pickProduct(); if (p) { r.productId = p.id; r.confidence = 1; r.trial = false; } }
     renderRec();
   });
   $('#recAdd').onclick = async () => { const p = await pickProduct(); if (p) { recRows.push({ id: uid(), productId: p.id, rawName: p.name, qty: 1, confidence: 1 }); renderRec(); } };
