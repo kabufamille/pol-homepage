@@ -1,9 +1,9 @@
 // 口コミ（2026-12-02）。reviews.json を読み、トップの「焼き菓子・パン」の各カードの下に「★平均（件数）」と感想を出す。
-// ・product がカードの見出し（h4）と同じ回答だけを数える。1商品3件未満なら何も出さない。
+// ・product がカードの見出し（h4）と同じ回答だけを数える。1商品2件未満なら何も出さない。
 // ・感想（text）は掲載OKの回答だけ reviews.json に入っている。感想が無い商品は星だけ（ボタンなし）。
 // ・「感想を見る」で開閉。マウスが使える画面では乗せるだけでも開く（CSSの @media (hover:hover)）。
 (function () {
-  var MIN_COUNT = 3;
+  var MIN_COUNT = 2;
   var MAX_TEXTS = 5; // 感想は新しい順に5件まで
 
   function el(tag, cls, text) {
