@@ -183,9 +183,6 @@
                 document.querySelectorAll('input[name="gender"]').forEach(el => { el.required = false; });
                 document.getElementById('tsuhanNote').style.display = 'block';
                 document.getElementById('msgLabel').textContent = 'ご意見・ご感想（ひと言でも嬉しいです）';
-                const mg = document.getElementById('msgGroup');
-                const ratingsTitle = document.getElementById('ratings-container').previousElementSibling;
-                ratingsTitle.parentNode.insertBefore(mg, ratingsTitle);
                 const box = new URLSearchParams(location.search).get('box');
                 if (box && list.includes(box)) { pSel.value = box; pSel.dispatchEvent(new Event('change')); }
             }
