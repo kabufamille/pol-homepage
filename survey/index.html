@@ -183,15 +183,6 @@
                 document.querySelectorAll('input[name="gender"]').forEach(el => { el.required = false; });
                 document.getElementById('tsuhanNote').style.display = 'block';
                 document.getElementById('msgLabel').textContent = 'ご意見・ご感想（ひと言でも嬉しいです）';
-                // 2026-12-18 通販：感想欄は一番下・HP掲載の許可は「基本情報」と「商品の評価」の間（けんじ指示）。マルシェは従来どおり感想欄の下
-                const pk = document.querySelector('.publish-ok');
-                const ratingsTitle = document.getElementById('ratings-container').previousElementSibling;
-                if (pk && ratingsTitle) {
-                    const wrap = document.createElement('div');
-                    wrap.className = 'form-group';
-                    wrap.appendChild(pk);
-                    ratingsTitle.parentNode.insertBefore(wrap, ratingsTitle);
-                }
                 const box = new URLSearchParams(location.search).get('box');
                 if (box && list.includes(box)) { pSel.value = box; pSel.dispatchEvent(new Event('change')); }
             }
