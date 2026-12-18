@@ -61,6 +61,7 @@
 
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
+      box.classList.add('manual'); // 一度ボタンを押したら、乗せるだけで開く動きは止める（押しても閉じない原因だった）
       var open = box.classList.toggle('open');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       btn.textContent = open ? '閉じる' : '感想を見る';
