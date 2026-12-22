@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; connect-src https://script.google.com https://script.googleusercontent.com https://www.googleapis.com">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-title" content="ポルカメラ">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#1b1411">
+<title>ポルカメラ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<!-- css・js のどれかを直したら、4か所の ?v= を同じ新しい値に変える（古い版が残らないように） -->
+<link rel="stylesheet" href="style.css?v=20261222c">
+</head>
+<body>
+<p id="trial" class="trial" hidden>お試し（撮ったものは保存されません）</p>
+
+<main id="home" class="screen">
+  <h1>今日は何を作る？</h1>
+  <div id="products" class="products"></div>
+  <button id="openSettings" class="link" type="button">設定</button>
+</main>
+
+<main id="camera" class="screen" hidden>
+  <header class="bar">
+    <button id="back" type="button">もどる</button>
+    <strong id="productName"></strong>
+    <span id="timer" class="timer" role="timer"></span>
+  </header>
+  <div class="view">
+    <video id="live" autoplay playsinline muted></video>
+    <p id="cameraMsg" class="msg" hidden></p>
+  </div>
+  <div class="mode" role="group" aria-label="撮り方">
+    <button id="modeVideo" type="button">動画</button>
+    <button id="modePhoto" type="button">写真</button>
+  </div>
+  <button id="shutter" class="shutter" type="button"><span></span></button>
+</main>
+
+<main id="review" class="screen" hidden>
+  <header class="bar"><strong id="reviewName"></strong></header>
+  <div class="view">
+    <video id="playback" playsinline muted loop autoplay disablepictureinpicture hidden></video>
+    <img id="photo" alt="撮った写真" hidden>
+  </div>
+  <p id="reviewMsg" class="note" hidden></p>
+  <div class="two">
+    <button id="retake" class="big sub" type="button">撮り直す</button>
+    <button id="send" class="big" type="button">送る</button>
+  </div>
+</main>
+
+<main id="settings" class="screen" hidden>
+  <h1>設定</h1>
+  <form id="tokenForm">
+    <label for="token">合言葉</label>
+    <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p id="tokenMsg" class="note" role="status"></p>
+    <button id="saveToken" class="big" type="submit">保存する</button>
+  </form>
+  <p id="lastShot" class="note"></p>
+  <button id="closeSettings" class="big sub" type="button">もどる</button>
+</main>
+
+<footer id="status" class="status" role="status">
+  <span id="statusText"></span>
+  <button id="retry" type="button" hidden>もう一度送る</button>
+</footer>
+
+<script src="config.js?v=20261222c"></script>
+<script src="core.js?v=20261222c"></script>
+<script src="app.js?v=20261222c"></script>
+</body>
+</html>
