@@ -638,6 +638,8 @@
                         name: f.name.value.trim(), kana: f.kana.value.trim(), tel: f.tel.value.trim(),
                         zip: zip, pref: f.pref.value, address: f.address.value.trim(),
                         email: f.email.value.trim(), qty: qtyTotal, qtys: qtys, newsletter: f.newsletter.checked,
+                        // この画面に出ている商品名と値段。GASは今の設定と違えば受け付けない
+                        names: ITEMS.map(it => it.name), prices: ITEMS.map(it => it.price),
                         turnstileToken: tsToken
                     })
                 });
