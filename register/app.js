@@ -261,7 +261,7 @@ function renderCart() {
         <div class="sub">${needsInput(l) ? '—' : yen(lineSubtotal(l))}</div>
         <div class="ctrls">${ctrls}<span class="spacer"></span>${opts}<button class="qbtn del" style="color:var(--ok);border-color:#cfe8d6" data-act="disc">値引き</button><button class="qbtn del" data-act="del">削除</button></div></li>`;
     }).join('');
-    const nl = ul.querySelector('li.new'); if (nl) nl.scrollIntoView({ block: 'nearest' });
+    const nl = ul.querySelector('li.new'); if (nl && !matchMedia('(max-width: 600px)').matches) nl.scrollIntoView({ block: 'nearest' });
   }
   lastAddedId = null;
   $('#sumRows').innerHTML = orderDiscount && cart.length

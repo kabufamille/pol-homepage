@@ -123,6 +123,7 @@ h3 { font-size: 1em; margin: .6em 0 .3em; }
 .opt.on { background: var(--pol); color: #fff; border-color: var(--pol); }
 .empty { color: var(--sub); text-align: center; padding: 30px 10px; }
 
+.paybar { display: contents; } /* iPhone だけ下に固定する入れもの */
 .totalbox { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 4px; }
 .totallabel { font-weight: 700; color: var(--sub); }
 .total { font-size: 2.8em; font-weight: 900; color: var(--pol-deep); }
@@ -273,4 +274,57 @@ table.t td.n, table.t th.n { text-align: right; }
   #printArea { display: block !important; }
   .printarea .receipt { width: 100%; padding: 0; }
   body { background: #fff; }
+}
+
+/* ===== iPhone（幅の狭い画面）：上から下へ並べて、ページごと縦にスクロール。iPad には当たらない ===== */
+@media (max-width: 600px) {
+  html, body { height: auto; }
+  #app { height: auto; min-height: 100vh; min-height: 100dvh; padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+  /* 合計と「お会計へ」はいつも画面の下 */
+  .paybar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--card); border-top: 2px solid var(--line);
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .paybar .totalbox { flex-wrap: nowrap; align-items: center; gap: 8px; padding: 0 0 6px; }
+  .paybar .totalbox .btn { flex: none; width: 4.6em; white-space: normal; font-size: .7em; padding: 0 8px; line-height: 1.2; }
+  .paybar .totallabel { font-size: .65em; text-align: right; flex: 1; white-space: nowrap; }
+  .paybar #count { display: block; white-space: nowrap; }
+  .paybar .total { font-size: min(2.2em, 9.5vw); white-space: nowrap; line-height: 1.1; }
+  .paybar .btn.huge { min-height: 62px; font-size: min(1.3em, 6.4vw); white-space: nowrap; }
+  .toast { bottom: calc(185px + env(safe-area-inset-bottom)); width: max-content; }
+  .donechange { font-size: min(5em, 15.5vw); white-space: nowrap; }
+  .topbar { gap: 8px; padding: 8px 10px; }
+  .staffsel { max-width: 7em; }
+  .layout { display: flex; flex-direction: column; flex: none; }
+  .left, .right { min-width: 0; padding: 10px; }
+  .camerarow { flex-wrap: wrap; }
+  .camerarow .btn { padding: 0 12px; white-space: nowrap; flex: 1 1 auto; }
+  .camerarow label.ghost { font-size: .85em; }
+  .searchrow { flex-wrap: wrap; }
+  .searchrow input { flex-basis: 100%; min-width: 0; }
+  .searchrow .btn { flex: 1; white-space: nowrap; }
+  .modebar { flex-wrap: wrap; }
+  .tabs { gap: 6px; }
+  .tab { min-width: 0; padding: 0 2px; font-size: min(.9em, 4.6vw); white-space: nowrap; }
+  /* 商品一覧は中でスクロール（下のおかいものまで遠くならないように） */
+  .grid { flex: none; max-height: 55vh; max-height: 55dvh; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 8px; }
+  .right { flex: none; }
+  .cart { flex: none; overflow: visible; }
+
+  /* 重なって出る画面（確認・お会計など） */
+  .modal { padding: 8px; }
+  .sheet { padding: 14px; }
+  .sheet.tall { overflow-y: auto; }
+  .sheet.tall .admlist, .sheet.tall .grid, .sheet.tall .form, .txlist, .reportbody { flex: none; overflow: visible; max-height: none; }
+  .sheet .btn { white-space: nowrap; }
+  .methods { gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .preset { min-height: 70px; }
+  .method { padding: 0 4px; }
+  .paytotal { flex-wrap: wrap; }
+  .paytotal strong { font-size: min(2.6em, 13vw); white-space: nowrap; }
+  .txlist li { grid-template-columns: auto auto 1fr; }
+  .txlist li .amt { grid-column: 1 / -1; }
+  .admlist li { flex-wrap: wrap; }
+  .denoms { grid-template-columns: minmax(0, 1fr); }
+  .denom span { width: 5em; flex: none; }
+  .denom input { flex: 1; min-width: 0; width: 100%; }
 }

@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#ed8cb3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <title>polレジ</title>
 </head>
 <body>
@@ -62,12 +62,14 @@
       </div>
       <ul class="cart" id="cart"></ul>
       <div class="sumrows" id="sumRows"></div>
+      <div class="paybar">
       <div class="totalbox">
         <button class="btn ghost small" id="btnOrderDisc">全体を値引き</button>
         <div class="totallabel">ごうけい <span id="count"></span></div>
         <div class="total" id="total">¥0</div>
       </div>
       <button class="btn primary huge" id="btnPay" disabled>お会計へ</button>
+      </div>
     </section>
   </main>
 </div>
@@ -361,6 +363,6 @@
 <!-- 印刷用（レシート・日報）。画面には出ない -->
 <div id="printArea" class="printarea"></div>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
