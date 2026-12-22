@@ -400,7 +400,7 @@
             document.body.dataset.state = state;
         }
 
-        // 箱は3種類まで（2026-10-28 に2種類・2026-11-10 に3種類）。GASが返す items の数だけ欄を出す（ここに種類の数は書かない）。
+        // 箱の数は GASが返す items の数だけ欄を出す（ここに種類の数は書かない・2026-12-22 から10種類まで）。
         // GASが items を返さない古い版でも product・price で1種類として出す
         let ITEMS = [], PER_PERSON = 2;
         // 箱ごとの残り：GASが実数（remaining）を返した受付中の箱だけ。無い（古い返事）・売り切れ・0以下は何も出さない
@@ -421,11 +421,15 @@
             $('v-desc').textContent = (!multi && ITEMS[0].desc) ? ITEMS[0].desc : '';  // 1種類のときは名前の下に中身
             const priceEl = $('v-price');
             priceEl.textContent = '';
+            const slotCount = document.querySelectorAll('.ni-remain').length;  // 上の告知に欄がある箱の数
             if (multi) {
-                ITEMS.forEach(it => {
+                ITEMS.forEach((it, i) => {
                     const line = document.createElement('span');
                     line.className = 'price-line';
                     line.textContent = it.name + '　' + yen(it.price) + (it.soldout ? '（売り切れ）' : '');
+                    // 上の告知に欄が無い箱（4つ目など）は、残りをここに出す（売り切れは名前の後ろに出ている）
+                    const rest = (i >= slotCount && !it.soldout) ? remainEl(it) : null;
+                    if (rest) line.appendChild(rest);
                     priceEl.appendChild(line);
                     if (it.desc) {
                         const ds = document.createElement('span');
