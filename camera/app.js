@@ -365,6 +365,14 @@
     if (!$('camera').hidden && dead && !recorder && !busy) startCamera();
   });
 
+  // ===== ポルアプリへ戻る =====
+  // 送り終わる前に移ると送信が止まるので、先にたずねる
+  $('toApp').addEventListener('click', e => {
+    if (!queued().length) return;
+    const lose = queued().some(i => memBlobs.has(i.id));
+    if (!window.confirm('まだ送り終わっていません。\n' + (lose ? '移ると、撮ったものが消えます。' : '移ると送信が止まります（次にポルカメラを開くと続きを送ります）。') + '\n移りますか？')) e.preventDefault();
+  });
+
   // ===== 設定 =====
   function openSettings(msg) {
     stopCamera();

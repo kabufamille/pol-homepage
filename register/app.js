@@ -989,6 +989,12 @@ function bind() {
   $('#btnUndo').onclick = undo;
   $('#btnClear').onclick = async () => { if (cart.length && await ask('やり直す', 'おかいものを全部消して、最初からにします。', { yes: '消す' })) { snapshot(); cart = []; orderDiscount = null; renderCart(); } };
   $('#btnPay').onclick = openPay;
+  // ポルアプリへ戻る：おかいものは画面を移ると消えるので、入っている時はたずねる
+  $('#toApp').onclick = async e => {
+    if (!cart.length) return;
+    e.preventDefault();
+    if (await ask('ポルアプリへ戻る', 'いまのおかいものは消えます。', { yes: '戻る' })) location.href = '../app/';
+  };
 
   $('#camInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };
   $('#libInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };

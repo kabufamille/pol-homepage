@@ -1,6 +1,6 @@
 // polレジの画面をキャッシュして、ネットが切れてもレジが動くようにする。
 // 画面のファイルを直したら VERSION の数字を上げる（古いキャッシュが消える）。
-const VERSION = 'pol-register-v5';
+const VERSION = 'pol-register-v6';
 const SHELL = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './data/products.seed.json',
