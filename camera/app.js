@@ -88,7 +88,7 @@
 
   async function startCamera() {
     stopCamera();
-    const seq = camSeq, live = $('live');
+    const seq = camSeq, live = freshLive();
     $('shutter').disabled = true;
     $('timer').textContent = '';
     drawMode();
@@ -120,12 +120,24 @@
     cameraMessage(live.videoWidth > live.videoHeight && navigator.maxTouchPoints ? 'iPhoneを縦に持ってください' : '');
     $('shutter').disabled = false;
   }
-  $('live').addEventListener('resize', () => {
-    const v = $('live');
-    if (stream && v.videoWidth && !$('shutter').disabled) {
-      cameraMessage(v.videoWidth > v.videoHeight && navigator.maxTouchPoints ? 'iPhoneを縦に持ってください' : '');
-    }
-  });
+  function watchSize(v) {
+    v.addEventListener('resize', () => {
+      if (v === $('live') && stream && v.videoWidth && !$('shutter').disabled) {
+        cameraMessage(v.videoWidth > v.videoHeight && navigator.maxTouchPoints ? 'iPhoneを縦に持ってください' : '');
+      }
+    });
+  }
+  watchSize($('live'));
+  // 同じ video に2回目の映像をつなぐと、iPhoneで小さく出ることがあるので、毎回作り直す
+  function freshLive() {
+    const v = document.createElement('video');
+    v.id = 'live';
+    ['autoplay', 'playsinline', 'muted'].forEach(a => v.setAttribute(a, ''));
+    v.autoplay = v.playsInline = v.muted = true;
+    $('live').replaceWith(v);
+    watchSize(v);
+    return v;
+  }
 
   function drawMode() {
     const rec = !!recorder;

@@ -24,7 +24,8 @@ a.link { display:flex; align-items:center; }
 .timer { justify-self:end; font-size:20px; font-variant-numeric:tabular-nums; }
 .view { flex:1; min-height:0; position:relative; display:flex; justify-content:center; align-items:center; background:#000; border-radius:14px; overflow:hidden; }
 /* 長押しで「写真に保存」が出ないようにする */
-.view video, .view img { width:100%; height:100%; object-fit:contain; pointer-events:none; -webkit-touch-callout:none; }
+/* 枠いっぱいに重ねる（中身の大きさに左右されないように。iPhoneで2回目の映像が小さくなった） */
+.view video, .view img { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; pointer-events:none; -webkit-touch-callout:none; }
 .msg { position:absolute; inset:auto 16px; margin:0; padding:14px; text-align:center; font-size:19px; line-height:1.6; background:rgba(0,0,0,.75); border-radius:12px; white-space:pre-line; }
 .mode { display:flex; justify-content:center; gap:10px; }
 .mode button { min-width:112px; min-height:46px; border-radius:23px; background:var(--panel); font-size:19px; font-weight:700; }
