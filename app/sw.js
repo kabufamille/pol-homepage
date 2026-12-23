@@ -1,6 +1,6 @@
 // ポルアプリの入口を電波なしでも開けるようにためる。直したら VERSION を上げる。
 const PREFIX = 'pol-app-';
-const VERSION = PREFIX + 'v3';
+const VERSION = PREFIX + 'v4';
 const SHELL = [
   './',
   './index.html',
