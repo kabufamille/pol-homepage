@@ -119,6 +119,10 @@ h3 { font-size: 1em; margin: .6em 0 .3em; }
 .cart .qty { min-width: 2.2em; text-align: center; font-weight: 800; font-size: 1.1em; }
 .qbtn { width: 56px; height: 52px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); font: inherit; font-size: 1.3em; font-weight: 800; color: var(--ink); }
 .qbtn.del { width: auto; padding: 0 12px; font-size: .8em; color: var(--bad); border-color: #f2c6c6; }
+.qbtn.del.plain { color: var(--ink); border-color: var(--line); }
+.qbtn.del.good { color: var(--ok); border-color: #cfe8d6; }
+.cart li.empty, .txlist li.empty { display: block; }
+.grid .admhead { grid-column: 1 / -1; }
 .need { color: var(--bad); font-weight: 800; }
 .opt { border: 2px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: .75em; background: #fff; font: inherit; font-size: .75em; }
 .opt.on { background: var(--pol); color: #fff; border-color: var(--pol); }

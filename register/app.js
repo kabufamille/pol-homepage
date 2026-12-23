@@ -267,7 +267,7 @@ async function restoreCart() {
 function renderCart() {
   const ul = $('#cart');
   if (!cart.length) {
-    ul.innerHTML = '<li class="empty" style="display:block">まだ何もありません。<br>写真を撮るか、商品を押してください。</li>';
+    ul.innerHTML = '<li class="empty">まだ何もありません。<br>写真を撮るか、商品を押してください。</li>';
     orderDiscount = null;
   } else {
     ul.innerHTML = cart.map(l => {
@@ -281,11 +281,11 @@ function renderCart() {
       const opts = (p.options || []).map(o => `<button class="opt ${l.options.includes(o) ? 'on' : ''}" data-act="opt" data-opt="${esc(o)}">${esc(o)}</button>`).join('');
       const ctrls = t === 'fixed'
         ? `<button class="qbtn" data-act="dec" aria-label="ひとつ減らす">−</button><span class="qty">${l.qty}</span><button class="qbtn" data-act="inc" aria-label="ひとつ増やす">＋</button>`
-        : `<button class="qbtn del" style="color:var(--ink);border-color:var(--line)" data-act="input">${t === 'perUnit' ? '量を入れる' : '金額を入れる'}</button>`;
+        : `<button class="qbtn del plain" data-act="input">${t === 'perUnit' ? '量を入れる' : '金額を入れる'}</button>`;
       return `<li data-id="${l.id}" class="${l.id === lastAddedId ? 'new' : ''}">
         <div class="nm">${CAT[p.category]?.sym || ''} ${esc(p.name)}<small>${detail}</small></div>
         <div class="sub">${needsInput(l) ? '—' : yen(lineSubtotal(l))}</div>
-        <div class="ctrls">${ctrls}<span class="spacer"></span>${opts}<button class="qbtn del" style="color:var(--ok);border-color:#cfe8d6" data-act="disc">値引き</button><button class="qbtn del" data-act="del">削除</button></div></li>`;
+        <div class="ctrls">${ctrls}<span class="spacer"></span>${opts}<button class="qbtn del good" data-act="disc">値引き</button><button class="qbtn del" data-act="del">削除</button></div></li>`;
     }).join('');
     const nl = ul.querySelector('li.new'); if (nl && !matchMedia('(max-width: 600px)').matches) nl.scrollIntoView({ block: 'nearest' });
   }
@@ -520,7 +520,7 @@ async function postGAS(payload, timeoutMs = 30000) {
       body: JSON.stringify(Object.assign({ token: settings.token }, payload)), signal: ctl.signal, redirect: 'follow',
     });
     const j = await r.json();
-    if (!j.ok) throw new Error(j.error || 'GASがエラーを返しました');
+    if (!j.ok) throw Object.assign(new Error(j.error || 'GASがエラーを返しました'), { code: j.code });
     return j;
   } finally { clearTimeout(t); }
 }
@@ -553,7 +553,8 @@ async function onPhotoChosen(file) {
     items = isTrial() ? await mockRecognize() : await gasRecognize(dataUrl);
   } catch (e) {
     hide($('#busyModal'));
-    toast('うまく見られませんでした。商品を手で押してください。（' + e.message + '）', 4500);
+    if (e.code === 'limit') toast(e.message, 8000); // 読み取りの回数の上限：手で押して会計を続ける
+    else toast('うまく見られませんでした。商品を手で押してください。（' + e.message + '）', 4500);
     setStep(cart.length ? 3 : 1);
     return;
   }
@@ -630,7 +631,7 @@ let pickResolve = null;
 function pickProduct() {
   $('#pickGrid').innerHTML = CATS.map(c => {
     const list = products.filter(p => p.category === c.id && !p.hidden);
-    return list.length ? `<div class="admhead" style="grid-column:1/-1">${c.sym} ${c.label}</div>` + list.map(p => productButton(p)).join('') : '';
+    return list.length ? `<div class="admhead">${c.sym} ${c.label}</div>` + list.map(p => productButton(p)).join('') : '';
   }).join('');
   fillPhotos($('#pickGrid'));
   show($('#pickModal'));
@@ -663,7 +664,7 @@ async function renderHistory() {
         ${s.kind === 'refund' ? '<span class="tag refund">返品</span>' : ''}${s.status === 'void' ? '<span class="tag void">取消</span>' : ''}${s.status === 'refunded' ? '<span class="tag refund">返品済み</span>' : ''}
         <span class="tag">${esc(METHODS[s.payMethod] || '')}</span>${s.staff ? `<span class="tag">${esc(s.staff)}</span>` : ''}</span>
       <span class="amt ${s.status === 'void' ? 'voided' : ''}">${yen(s.total)}</span></li>`).join('')
-    : '<li class="empty" style="display:block">この日の取引はありません。</li>';
+    : '<li class="empty">この日の取引はありません。</li>';
 }
 async function openTx(id) {
   const s = await idb.get('sales', id); if (!s) return;
@@ -987,6 +988,8 @@ async function keepAwake() {
 
 // ===== イベント =====
 function bind() {
+  // フォームは送らない（CSPで画面の中の onsubmit は使えないので、ここで止める）
+  document.querySelectorAll('form').forEach(f => f.addEventListener('submit', e => e.preventDefault()));
   $('#catTabs').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; currentCat = b.dataset.cat; $('#search').value = ''; renderGrid(); });
   $('#grid').addEventListener('click', e => { const b = e.target.closest('.pbtn'); if (!b) return; const p = prodById(b.dataset.id); if (p) onProductTap(p, b); });
   $('#search').addEventListener('input', renderGrid);

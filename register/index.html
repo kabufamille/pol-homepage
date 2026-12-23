@@ -3,6 +3,7 @@
 <head>
   <meta name="robots" content="noindex,nofollow">
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob: data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'self' https://script.google.com https://script.googleusercontent.com">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -11,7 +12,7 @@
 <meta name="theme-color" content="#ed8cb3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <title>polレジ</title>
 </head>
 <body>
@@ -283,7 +284,7 @@
 <div class="modal hidden" id="editModal" role="dialog" aria-modal="true">
   <div class="sheet tall">
     <h2 id="editTitle">商品</h2>
-    <form id="editForm" class="form" onsubmit="return false">
+    <form id="editForm" class="form">
       <label>名前<input name="name" required maxlength="40"></label>
       <label>カテゴリ
         <select name="category">
@@ -341,7 +342,7 @@
 <div class="modal hidden" id="settingsModal" role="dialog" aria-modal="true">
   <div class="sheet tall">
     <h2>設定</h2>
-    <form class="form" onsubmit="return false">
+    <form class="form">
       <label>GASのURL（空ならお試しモード）<input id="setUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
       <label>合言葉（REGISTER_TOKEN と同じもの）<input id="setToken" type="text" autocomplete="off" autocapitalize="off"></label>
       <label>担当者の名前（「、」区切り・なくてもよい）<input id="setStaff" placeholder="けんじ、みさよ"></label>
@@ -363,6 +364,6 @@
 <!-- 印刷用（レシート・日報）。画面には出ない -->
 <div id="printArea" class="printarea"></div>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
