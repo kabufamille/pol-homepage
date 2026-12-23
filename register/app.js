@@ -867,7 +867,12 @@ async function saveClose() {
 }
 
 // ===== CSV =====
-function csvCell(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+// 表計算ソフトで開いた時に数式にならないよう、= + - @ タブ・改行で始まる文字の前に ' を付ける（数値はそのまま）
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (typeof v !== 'number' && /^[=+\-@\t\r\n]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
 function downloadCSV(name, rows) {
   const text = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
   const a = document.createElement('a');
