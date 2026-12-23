@@ -122,7 +122,7 @@
                     </div>
                 </div>
                 <div class="form-group" id="msgGroup"><label class="form-label" id="msgLabel">ご意見・ご感想</label><textarea name="message" class="form-textarea" rows="4" placeholder="皆様のご意見をお聞かせください。"></textarea>
-                    <!-- 2026-12-02 口コミ掲載の同意。既定はチェックなし。チェックがあっても自動では載せない（シートで「掲載OK」を付けた回答だけをHPの reviews.json に反映） -->
+                    <!-- 2026-12-02 口コミ掲載の同意。既定はチェックなし。チェックがある感想はHPに自動で出る（シートの「掲載OK」に×を書いた回答は出ない） -->
                     <label class="publish-ok"><input type="checkbox" name="publishOk" value="1"> この感想をホームページに載せてもよい<small>（お名前は出しません。「年代・性別」だけを表示します。例：40代・女性のお客さま）</small></label>
                 </div>
                 <button type="submit" id="submitBtn" class="btn-primary">アンケートを送信する</button>
