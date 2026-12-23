@@ -2,7 +2,7 @@
   "name": "ポルアプリ",
   "short_name": "ポルアプリ",
   "lang": "ja",
-  "id": "./",
+  "id": "/pol-homepage/app/",
   "start_url": "./",
   "scope": "../",
   "display": "standalone",

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; connect-src https://script.google.com https://script.googleusercontent.com https://www.googleapis.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; connect-src https://script.google.com https://script.googleusercontent.com https://www.googleapis.com">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-title" content="ポルカメラ">
@@ -12,8 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<!-- css・js のどれかを直したら、4か所の ?v= を同じ新しい値に変える（古い版が残らないように） -->
-<link rel="stylesheet" href="style.css?v=20261223a">
+<!-- css・js のどれかを直したら、4か所の ?v= と sw.js の V を同じ新しい値に変える（古い版が残らないように） -->
+<link rel="stylesheet" href="style.css?v=20261223b">
 </head>
 <body>
 <p id="trial" class="trial" hidden>お試し（撮ったものは保存されません）</p>
@@ -74,8 +74,8 @@
   <button id="retry" type="button" hidden>もう一度送る</button>
 </footer>
 
-<script src="config.js?v=20261223a"></script>
-<script src="core.js?v=20261223a"></script>
-<script src="app.js?v=20261223a"></script>
+<script src="config.js?v=20261223b"></script>
+<script src="core.js?v=20261223b"></script>
+<script src="app.js?v=20261223b"></script>
 </body>
 </html>

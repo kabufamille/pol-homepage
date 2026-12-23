@@ -1,5 +1,5 @@
 // ポルカメラの設定。直すのはこのファイルだけ。
-// 直したら index.html の ?v= を4か所とも新しい値に変える（変えないと iPhone に古い版が残る）
+// 直したら index.html の ?v= を4か所と sw.js の V を新しい値に変える（変えないと iPhone に古い版が残る）
 window.POLCAM = {
   // GASのウェブアプリのURL（/exec で終わる）。空なら「お試しモード」＝どこにも送らない
   GAS_URL: 'https://script.google.com/macros/s/AKfycbyhMqZckukqaTc04da41uMPTqhAeGhHKLm_a2GgeWgNFVzvTD3IYR-1IPR38ReWOQ9U/exec',

@@ -2,7 +2,7 @@
   "name": "ポルカメラ",
   "short_name": "ポルカメラ",
   "lang": "ja",
-  "id": "./",
+  "id": "/pol-homepage/camera/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

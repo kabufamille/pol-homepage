@@ -1,31 +1,65 @@
 // polレジの画面をキャッシュして、ネットが切れてもレジが動くようにする。
-// 画面のファイルを直したら VERSION の数字を上げる（古いキャッシュが消える）。
-const VERSION = 'pol-register-v6';
+// 画面のファイルを直したら VERSION の数字と、SHELL と index.html の ?v= を上げる。
+const PREFIX = 'pol-register-';
+const VERSION = PREFIX + 'v7';
 const SHELL = [
-  './', './index.html', './style.css', './app.js', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './data/products.seed.json',
+  './',
+  './index.html',
+  './style.css?v=7',
+  './app.js?v=7',
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/apple-touch-icon.png',
+  './data/products.seed.json',
 ];
+// index.html にこの文字が無ければ、古いか新しすぎる物なので入れない
+const MARKS = ['style.css?v=7"', 'app.js?v=7"'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // 全部そろって、index.html がこの版の物と分かった時だけ入る。だめなら失敗させて、前の版を使い続ける
+  e.waitUntil((async () => {
+    const got = await Promise.all(SHELL.map(async u => {
+      const res = await fetch(new Request(u, { cache: 'reload' })); // ブラウザに残った古い版を使わずに取り直す
+      if (!res.ok) throw new Error('取れません ' + u);
+      return [u, res];
+    }));
+    for (const [u, res] of got) {
+      if (u !== './' && u !== './index.html') continue;
+      const html = await res.clone().text();
+      if (!MARKS.every(m => html.includes(m))) throw new Error('index.html がこの版ではありません');
+    }
+    const cache = await caches.open(VERSION);
+    await Promise.all(got.map(([u, res]) => cache.put(u, res)));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', e => {
+  // 消すのは自分の接頭辞の古いキャッシュだけ（同じ住所のほかのアプリの分は残す）
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== VERSION).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  // GAS など外への通信と POST はキャッシュしない
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  // ネット優先・だめならキャッシュ（直した画面がすぐ届くように）
-  e.respondWith(
-    fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+  // 自分のフォルダの中の読み込みだけ扱う。GASやドライブへの通信・POST はためない
+  if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
+  // 通信優先・だめならためた物。
+  // 画面（index.html）はここでは置き換えない。新しい画面だけがたまると中身がそろわないので、入れ替えは install に任せる
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    try {
+      const res = await fetch(req.url, { cache: 'reload' });
+      if (res.ok && !res.redirected && req.mode !== 'navigate') cache.put(req.url, res.clone()).catch(() => {});
       return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
-  );
+    } catch (err) {
+      let hit = await cache.match(req.url);
+      if (!hit && req.mode === 'navigate') hit = await cache.match(req.url, { ignoreSearch: true }) || await cache.match('./index.html');
+      if (hit) return hit;
+      throw err;
+    }
+  })());
 });

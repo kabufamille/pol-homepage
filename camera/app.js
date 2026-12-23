@@ -173,10 +173,21 @@
     const type = videoType();
     if (!type) { cameraMessage('このiPhoneでは動画を撮れません\niOSを新しくしてください'); return; }
     const parts = [];
+    // 撮りながら1秒ごとに端末へ置く（録画中にアプリが閉じても残るように）
+    const rec = { id: crypto.randomUUID(), state: 'rec', product, date: today(), kind: 'video', mime: type.split(';')[0], size: 0, parts: 0, url: '', name: '', at: Date.now() };
+    let saved = 0, journal = Promise.resolve(), journalOk = true;
     let r;
     try {
       r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: C.VIDEO_BPS });
-      r.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+      r.ondataavailable = e => {
+        if (!e.data || !e.data.size) return;
+        const n = parts.push(e.data) - 1;
+        journal = journal.then(async () => {
+          if (!journalOk) return; // 1つ抜けたら後ろは置かない（歯抜けの動画を作らない）
+          try { await store.chunk(Object.assign({}, rec, { parts: n + 1 }), e.data, n); saved = n + 1; }
+          catch (x) { journalOk = false; }
+        });
+      };
       r.onerror = () => stopRecording();
       r.onstop = async () => {
         clearInterval(recTimer);
@@ -185,10 +196,11 @@
         drawMode();
         $('timer').textContent = '';
         try {
+          await journal;
           const mime = (r.mimeType || type).split(';')[0];
           const blob = new Blob(parts, { type: mime });
           if (!blob.size) throw new Error('no video');
-          await finishShot(blob, mime);
+          await finishShot(blob, mime, rec.id, saved);
         } catch (e) { cameraMessage('撮れませんでした\nもう一度押してください'); }
         finally { busy = false; }
       };
@@ -214,15 +226,29 @@
   let shot = null, shotUrl = '';
 
   // 「送る」を押す前にアプリが閉じても消えないよう、撮った時点で端末の中に置く
-  async function finishShot(blob, mime) {
+  async function finishShot(blob, mime, id, parts) {
     const item = {
-      id: crypto.randomUUID(), state: 'review', product, date: today(), kind: mime.indexOf('image/') === 0 ? 'photo' : 'video',
+      id: id || crypto.randomUUID(), state: 'review', product, date: today(), kind: mime.indexOf('image/') === 0 ? 'photo' : 'video',
       mime, size: blob.size, url: '', name: '', at: Date.now(),
     };
-    try { await store.add(item, blob); }
-    catch (e) { memBlobs.set(item.id, blob); }
+    try { await store.add(item, blob, parts); }
+    catch (e) { item.parts = parts; memBlobs.set(item.id, blob); }
     items.set(item.id, item);
     showReview(item, blob);
+  }
+
+  // 録画の途中で閉じた分を1本にまとめて、確認待ちにする。全部読めない時は何も消さずに残す
+  async function recover(rec) {
+    const bufs = [];
+    for (let i = 0; i < rec.parts; i++) {
+      try { bufs.push(await (await store.part(rec.id, i)).arrayBuffer()); }
+      catch (e) { notice = '録画の途中のデータが' + Core.UNREADABLE; return; }
+    }
+    const blob = new Blob(bufs, { type: rec.mime });
+    const item = Object.assign({}, rec, { state: 'review', cut: true, size: blob.size, parts: 0 });
+    try { await store.add(item, blob, rec.parts); }
+    catch (e) { item.parts = rec.parts; memBlobs.set(item.id, blob); }
+    items.set(item.id, item);
   }
 
   function showReview(item, blob) {
@@ -239,11 +265,31 @@
     };
     if (isPhoto) { p.onload = () => measured(p.naturalWidth, p.naturalHeight); p.src = shotUrl; }
     else {
-      v.onloadedmetadata = () => measured(v.videoWidth, v.videoHeight);
+      // 途中で切れた動画は、開けると分かるまで送れないようにする
+      let dead = false;
+      const broken = () => {
+        if (shot !== item || !item.cut) return;
+        dead = true;
+        $('send').disabled = true;
+        note('この動画は壊れていて開けないので、送れません。「撮り直す」を押すと消えます');
+      };
+      // 映像の大きさは、読み込みより後（resize）で分かることがある
+      const ready = () => { if (shot === item && item.cut && !dead && v.videoWidth) $('send').disabled = false; };
+      v.onerror = broken;
+      v.onresize = ready;
+      v.onloadedmetadata = () => { ready(); measured(v.videoWidth, v.videoHeight); };
+      // エラーも出ず大きさも分からない時は、知らせたうえで人が見て決める
+      if (item.cut) setTimeout(() => {
+        if (shot !== item || dead || !$('send').disabled) return;
+        $('send').disabled = false;
+        note('映像を確かめられませんでした。再生して映像が見えないときは、送らずに「撮り直す」を押してください');
+      }, 8000);
       v.src = shotUrl;
       v.play().catch(() => {});
     }
-    $('retake').disabled = $('send').disabled = false;
+    $('retake').disabled = false;
+    $('send').disabled = !!item.cut;
+    if (item.cut) note('録画の途中で閉じたので、途中までの動画です。再生して確かめてから送ってください');
     show('review');
     function note(t) { $('reviewMsg').textContent = t; $('reviewMsg').hidden = !t; }
   }
@@ -260,9 +306,10 @@
 
   // 端末から消す。呼んでよいのは「撮り直す」を押した時と、送り終わった時だけ
   async function forget(id) {
+    const parts = items.has(id) ? items.get(id).parts : 0;
     items.delete(id);
     memBlobs.delete(id);
-    await store.remove(id).catch(() => {});
+    await store.remove(id, parts).catch(() => {});
   }
   // 覚え書きに失敗しても送信は続けられる（番号が同じなら、GASが同じ送り先を返す）
   const saveMeta = async item => { if (!memBlobs.has(item.id)) await store.save(item).catch(() => {}); };
@@ -368,8 +415,9 @@
   // ===== ポルアプリへ戻る =====
   // 送り終わる前に移ると送信が止まるので、先にたずねる
   $('toApp').addEventListener('click', e => {
-    if (!queued().length) return;
-    const lose = queued().some(i => memBlobs.has(i.id));
+    // 送れずに脇に置いたもの（bad）も、端末に保存できていなければ移ると消える
+    const lose = queued().concat(bad()).some(i => memBlobs.has(i.id));
+    if (!queued().length && !lose) return;
     if (!window.confirm('まだ送り終わっていません。\n' + (lose ? '移ると、撮ったものが消えます。' : '移ると送信が止まります（次にポルカメラを開くと続きを送ります）。') + '\n移りますか？')) e.preventDefault();
   });
 
@@ -399,6 +447,8 @@
   // ===== 起動 =====
   (async () => {
     $('trial').hidden = !TRIAL;
+    // 電波なしでも開けるようにする
+    if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
     drawStatus();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     let list = null;
@@ -408,8 +458,9 @@
     }
     if (!list) notice = '端末の中を' + Core.UNREADABLE;
     (list || []).forEach(i => { if (i.state === 'bad') i.state = 'queue'; items.set(i.id, i); });
+    for (const rec of (list || []).filter(i => i.state === 'rec')) await recover(rec);
     // 「送る」を押す前に閉じたものがあれば、その確認画面から始める。読めないものは消さずに残す
-    for (const left of (list || []).filter(i => i.state === 'review')) {
+    for (const left of [...items.values()].filter(i => i.state === 'review').sort((a, b) => a.at - b.at)) {
       const blob = await readBlob(left.id);
       if (!blob) { notice = '撮ったものが' + Core.UNREADABLE; continue; }
       // 待つ間に撮り始めていたら邪魔しない（次に開いた時に出る）

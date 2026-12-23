@@ -15,7 +15,7 @@ const CATS = [
 ];
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
 const METHODS = { cash: '現金', card: 'カード', qr: 'QR・電子マネー' };
-const LS = { products: 'pol.products', settings: 'pol.settings', queue: 'pol.sendQueue', staff: 'pol.currentStaff', sort: 'pol.sort', seq: 'pol.seq' };
+const LS = { products: 'pol.products', settings: 'pol.settings', queue: 'pol.sendQueue', staff: 'pol.currentStaff', sort: 'pol.sort', seq: 'pol.seq', cart: 'pol.cart' };
 const DENOMS = [10000, 5000, 1000, 500, 100, 50, 10, 5, 1];
 const SEED_URL = 'data/products.seed.json';
 
@@ -237,6 +237,32 @@ function renderGrid() {
   fillPhotos($('#grid'));
 }
 
+// ===== おかいものを端末に残す（画面を移っても消えないように） =====
+let cartId = null;   // 会計の番号にも使う。同じおかいものを2回会計しないため
+function persistCart() {
+  try {
+    if (!cart.length) { cartId = null; localStorage.removeItem(LS.cart); return; }
+    if (!cartId) cartId = uid();
+    saveJSON(LS.cart, { id: cartId, day: today(), cart, orderDiscount });
+  } catch (e) { console.warn('おかいものを残せません', e); }
+}
+// 会計まで済んでいたら戻さない。送信待ちに入る前に閉じた分は入れ直す（GASは同じ会計IDを二重に書かない）
+async function alreadyPaid(id) {
+  const s = await idb.get('sales', id).catch(() => null);
+  if (!s) return false;
+  if (s.status === 'ok' && !getQueue().some(q => q.type === 'sale' && q.data.id === id)) enqueue('sale', s);
+  return true;
+}
+async function restoreCart() {
+  const saved = loadJSON(LS.cart, null);
+  if (!saved || !Array.isArray(saved.cart)) return;
+  const lines = saved.cart.filter(l => prodById(l.productId));
+  if (!lines.length || await alreadyPaid(saved.id)) return;
+  if (saved.day !== today() && !(await ask('前の日のおかいもの', `${saved.day} のおかいものが会計されずに残っています。続けますか？`, { yes: '続ける', no: '消す' }))) return;
+  cart = lines; orderDiscount = saved.orderDiscount || null; cartId = saved.id;
+  toast('前のおかいものを戻しました', 3500);
+}
+
 // ===== 描画：カート =====
 function renderCart() {
   const ul = $('#cart');
@@ -264,6 +290,7 @@ function renderCart() {
     const nl = ul.querySelector('li.new'); if (nl && !matchMedia('(max-width: 600px)').matches) nl.scrollIntoView({ block: 'nearest' });
   }
   lastAddedId = null;
+  persistCart();
   $('#sumRows').innerHTML = orderDiscount && cart.length
     ? `<div><span>小計</span><span>${yen(cartSubtotal())}</span></div><div class="disc"><span>全体の値引き（${discText(orderDiscount)}）</span><span>−${yen(orderDiscAmt()).slice(1)}</span></div>` : '';
   $('#total').textContent = yen(cartTotal());
@@ -316,9 +343,10 @@ function buildKeypad() {
 
 // ===== たずねる（自前の確認画面：大きな文字・iPadのホーム画面でも同じ見た目） =====
 let askResolve = null, askReason = null;
-function ask(title, text, { yes = 'はい', reasons = null } = {}) {
+function ask(title, text, { yes = 'はい', no = 'やめる', reasons = null } = {}) {
   $('#askTitle').textContent = title; $('#askText').textContent = text || '';
   $('#askYes').textContent = yes;
+  $('#askNo').textContent = no;
   askReason = null;
   const box = $('#askReasons');
   if (reasons) {
@@ -417,9 +445,14 @@ function saleItemsFromCart() {
 async function confirmPay() {
   if (received == null) return;
   $('#payOk').disabled = true;
+  persistCart();
+  if (cartId && await alreadyPaid(cartId)) {   // 別の画面で会計済み
+    cart = []; orderDiscount = null; undoStack = []; renderCart(); hide($('#payModal'));
+    toast('このおかいものは会計済みです。「履歴」で確かめてください。', 5000); return;
+  }
   const now = new Date(), day = dayOf(now), total = cartTotal();
   const sale = {
-    id: uid(), kind: 'sale', no: nextSeq(day), day, datetime: now.toISOString(),
+    id: cartId || uid(), kind: 'sale', no: nextSeq(day), day, datetime: now.toISOString(),
     staff: currentStaff(), payMethod, items: saleItemsFromCart(),
     subtotal: cartSubtotal(), orderDiscount, orderDiscountAmt: orderDiscAmt(), total,
     received, change: received - total, count: cartCount(), status: 'ok',
@@ -989,12 +1022,6 @@ function bind() {
   $('#btnUndo').onclick = undo;
   $('#btnClear').onclick = async () => { if (cart.length && await ask('やり直す', 'おかいものを全部消して、最初からにします。', { yes: '消す' })) { snapshot(); cart = []; orderDiscount = null; renderCart(); } };
   $('#btnPay').onclick = openPay;
-  // ポルアプリへ戻る：おかいものは画面を移ると消えるので、入っている時はたずねる
-  $('#toApp').onclick = async e => {
-    if (!cart.length) return;
-    e.preventDefault();
-    if (await ask('ポルアプリへ戻る', 'いまのおかいものは消えます。', { yes: '戻る' })) location.href = '../app/';
-  };
 
   $('#camInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };
   $('#libInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };
@@ -1090,6 +1117,8 @@ function bind() {
   $('#setClose').onclick = () => { if (saveSettings()) { hide($('#settingsModal')); flushQueue(); } };
   $('#setFlush').onclick = () => { if (saveSettings()) flushQueue({ manual: true }); };
 
+  // ブラウザの「戻る」で古い画面がそのまま出た時は読み直す（残したおかいものと食い違わないように）
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   window.addEventListener('online', () => flushQueue());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); flushQueue(); } });
   setInterval(() => { if (getQueue().length) flushQueue(); }, 60000);
@@ -1105,11 +1134,13 @@ async function init() {
   try {
     for (const s of await idb.all('sales')) if (s.status === 'ok' && s.kind === 'sale') for (const it of s.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
   } catch (e) { console.warn(e); }
-  renderGrid(); renderCart();
-  keepAwake(); flushQueue();
+  renderGrid();
   // service worker は https（か localhost）の時だけ。http のLANでは使わない
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('service worker 登録失敗', err));
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => console.warn('service worker 登録失敗', err));
   }
+  await restoreCart();   // renderCart より先（先に描くと残した分が消える）
+  renderCart();
+  keepAwake(); flushQueue();
 }
 init();

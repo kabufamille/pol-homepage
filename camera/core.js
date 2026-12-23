@@ -15,6 +15,8 @@
     });
   }
 
+  const drop = (b, id, parts) => { for (let i = 0; i < (parts || 0); i++) b.delete(id + '#' + i); };
+
   function openStore() {
     let db = null;
     const once = async (mode, fn) => {
@@ -40,11 +42,14 @@
       }
     };
     return {
-      add: (item, blob) => run('readwrite', (m, b) => { m.put(item); b.put(blob, item.id); }),
+      // parts＝録画中に置いた1秒ごとのデータの数。まとめた1本を置くのと同時に消す
+      add: (item, blob, parts) => run('readwrite', (m, b) => { m.put(item); b.put(blob, item.id); drop(b, item.id, parts); }),
+      chunk: (item, data, n) => run('readwrite', (m, b) => { m.put(item); b.put(data, item.id + '#' + n); }),
+      part: (id, n) => run('readonly', (m, b) => b.get(id + '#' + n)),
       save: item => run('readwrite', m => { m.put(item); }),
       blob: id => run('readonly', (m, b) => b.get(id)),
       list: () => run('readonly', m => m.getAll()),
-      remove: id => run('readwrite', (m, b) => { m.delete(id); b.delete(id); }),
+      remove: (id, parts) => run('readwrite', (m, b) => { m.delete(id); b.delete(id); drop(b, id, parts); }),
     };
   }
 
