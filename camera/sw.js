@@ -1,7 +1,7 @@
 // ポルカメラの画面を電波なしでも開けるようにためる（撮ったものは端末に残り、電波が戻ってから送る）。
 // V は index.html の ?v= と同じ値にする。
 const PREFIX = 'pol-camera-';
-const V = '20261223c';
+const V = '20261224a';
 const VERSION = PREFIX + V;
 const SHELL = [
   './',

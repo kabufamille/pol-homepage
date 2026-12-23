@@ -445,7 +445,10 @@
   $('closeSettings').addEventListener('click', () => show('home'));
   $('tokenForm').addEventListener('submit', async e => {
     e.preventDefault();
-    localStorage.setItem(TOKEN_KEY, $('token').value.trim());
+    const value = $('token').value.trim();
+    // 空で保存すると、レジと共通の合言葉が消えるので断る
+    if (!value) { $('tokenMsg').textContent = '合言葉を入れてください（空では保存しません）'; return; }
+    localStorage.setItem(TOKEN_KEY, value);
     $('saveToken').disabled = true;
     $('tokenMsg').textContent = '確かめています';
     try {

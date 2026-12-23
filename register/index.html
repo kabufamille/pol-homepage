@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#ed8cb3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <title>polレジ</title>
 </head>
 <body>
@@ -81,7 +81,7 @@
     <h2>② 確認してください</h2>
     <div id="recTrialBanner" class="trialbanner hidden">
       <b>お試しモード：写真は見ていません。商品はでたらめに選んでいます。</b>
-      本物にするには「設定」→「GASのURL」と「合言葉」を入れてください。
+      本物にするには、ポルアプリの下の「合言葉」を入れてください。
     </div>
     <p class="hint">ちがう所は直してから「カートへ入れる」を押してください。</p>
     <div class="recbody">
@@ -343,8 +343,8 @@
   <div class="sheet tall">
     <h2>設定</h2>
     <form class="form">
-      <label>GASのURL（空ならお試しモード）<input id="setUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-      <label>合言葉（REGISTER_TOKEN と同じもの）<input id="setToken" type="text" autocomplete="off" autocapitalize="off"></label>
+      <label>GASのURL（ふつうは空のまま）<input id="setUrl" type="url" placeholder="空なら決まった受け口を使います" autocomplete="off"></label>
+      <p class="hint" id="setTokenInfo"></p>
       <label>担当者の名前（「、」区切り・なくてもよい）<input id="setStaff" placeholder="けんじ、みさよ"></label>
       <label>レシートの下に書く言葉<input id="setFooter" maxlength="60" placeholder="またのお越しをお待ちしております"></label>
       <label class="check"><input type="checkbox" id="setBig"> 大きな文字にする</label>
@@ -364,6 +364,6 @@
 <!-- 印刷用（レシート・日報）。画面には出ない -->
 <div id="printArea" class="printarea"></div>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

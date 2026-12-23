@@ -203,7 +203,7 @@ h3 { font-size: 1em; margin: .6em 0 .3em; }
 /* その他 */
 .spinner { width: 60px; height: 60px; border: 7px solid var(--pol-soft); border-top-color: var(--pol); border-radius: 50%; margin: 10px auto; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.toast { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 14px 24px; border-radius: 14px; font-weight: 700; z-index: 30; max-width: 90%; }
+.toast { pointer-events: none; position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 14px 24px; border-radius: 14px; font-weight: 700; z-index: 30; max-width: 90%; }
 
 /* ===== POS機能の追加分 ===== */
 .modal.top { z-index: 20; }

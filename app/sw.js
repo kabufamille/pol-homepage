@@ -1,10 +1,11 @@
 // ポルアプリの入口を電波なしでも開けるようにためる。直したら VERSION を上げる。
 const PREFIX = 'pol-app-';
-const VERSION = PREFIX + 'v2';
+const VERSION = PREFIX + 'v3';
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=20261223',
+  './style.css?v=20261224',
+  './token.js?v=20261224',
   './reg.js',
   './manifest.webmanifest',
   './icon-180.png',
@@ -12,7 +13,7 @@ const SHELL = [
   './icon-512.png',
 ];
 // index.html にこの文字が無ければ、古いか新しすぎる物なので入れない
-const MARKS = ['style.css?v=20261223"'];
+const MARKS = ['style.css?v=20261224"', 'token.js?v=20261224"'];
 
 self.addEventListener('install', e => {
   // 全部そろって、index.html がこの版の物と分かった時だけ入る。だめなら失敗させて、前の版を使い続ける

@@ -15,9 +15,14 @@ const CATS = [
 ];
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
 const METHODS = { cash: '現金', card: 'カード', qr: 'QR・電子マネー' };
-const LS = { products: 'pol.products', settings: 'pol.settings', queue: 'pol.sendQueue', staff: 'pol.currentStaff', sort: 'pol.sort', seq: 'pol.seq', cart: 'pol.cart' };
+const LS = { products: 'pol.products', settings: 'pol.settings', queue: 'pol.sendQueue', staff: 'pol.currentStaff', sort: 'pol.sort', seq: 'pol.seq', cart: 'pol.cart', trial: 'pol.trialQueue', moved: 'pol.trialMoved', trialIds: 'pol.trialIds', live: 'pol.live' };
 const DENOMS = [10000, 5000, 1000, 500, 100, 50, 10, 5, 1];
 const SEED_URL = 'data/products.seed.json';
+// 受け口（GAS）のURLは秘密ではない（合言葉が合わないと何も受け付けない）
+const GAS_ID = 'AKfycbyyDeRb_m6ndLzvEbk1Dfn8YnPODL3KRmy-5YRpsKfqXUkm0jUknFFRllUsjBRbBedMLg';
+const GAS_URL = `https://script.google.com/macros/s/${GAS_ID}/exec`;
+const SHARED_TOKEN_KEY = 'polcam_token';   // ポルアプリの入口とポルカメラが使う合言葉
+const BAD_TOKEN = '合言葉がちがいます';
 
 // ===== 小道具 =====
 const $ = s => document.querySelector(s);
@@ -136,7 +141,34 @@ let sortMode = loadJSON(LS.sort, 'reg');   // reg=登録順 / pop=よく売れ�
 let soldMode = false;
 let soldCounts = {};    // productId → 売れた数（全期間・取消を除く）
 
-const isTrial = () => !settings.url.trim();
+const gasUrl = () => settings.url.trim() || GAS_URL;
+// 試す合言葉の順。共通の合言葉は決まった受け口にだけ送る。切り替えの途中はレジに前に入れた物でも通す
+let goodToken = '';
+function gasTokens() {
+  const shared = gasUrl().includes(`/${GAS_ID}/`) ? localStorage.getItem(SHARED_TOKEN_KEY) || '' : '';
+  const list = [...new Set([shared, settings.token].filter(Boolean))];
+  return list.includes(goodToken) ? [goodToken, ...list.filter(t => t !== goodToken)] : list;
+}
+// お試し＝合言葉もURLも一度も持ったことがない端末。一度でも持てば印を残し、消えても未送信にためる
+function isTrial() {
+  if (localStorage.getItem(LS.live)) return false;
+  if (!localStorage.getItem(SHARED_TOKEN_KEY) && !settings.token && !settings.url.trim()) return true;
+  localStorage.setItem(LS.live, '1');
+  return false;
+}
+// お試しで作った会計は、後で取消・返品しても本物の売上に送らない
+const isTrialSale = s => !!s.trial || loadJSON(LS.trialIds, []).includes(s.id);
+function rememberTrial(ids) { if (ids.length) saveJSON(LS.trialIds, [...new Set(loadJSON(LS.trialIds, []).concat(ids))]); }
+// お試しで作った記録は、あとで合言葉を入れても本物の売上に送らない（端末には残す）
+function moveTrialQueue() {
+  if (localStorage.getItem(LS.moved)) return;
+  if (!settings.url.trim()) {
+    const q = getQueue();
+    rememberTrial(q.filter(x => x.type === 'sale').map(x => x.data.id));
+    if (q.length) { saveJSON(LS.trial, loadJSON(LS.trial, []).concat(q)); saveJSON(LS.queue, []); }
+  }
+  localStorage.setItem(LS.moved, '1');
+}
 const prodById = id => products.find(p => p.id === id);
 function saveProducts() { saveJSON(LS.products, products); }
 const currentStaff = () => loadJSON(LS.staff, '');
@@ -250,7 +282,7 @@ function persistCart() {
 async function alreadyPaid(id) {
   const s = await idb.get('sales', id).catch(() => null);
   if (!s) return false;
-  if (s.status === 'ok' && !getQueue().some(q => q.type === 'sale' && q.data.id === id)) enqueue('sale', s);
+  if (s.status === 'ok' && !getQueue().some(q => q.type === 'sale' && q.data.id === id)) enqueue('sale', s, isTrialSale(s));
   return true;
 }
 async function restoreCart() {
@@ -457,8 +489,9 @@ async function confirmPay() {
     subtotal: cartSubtotal(), orderDiscount, orderDiscountAmt: orderDiscAmt(), total,
     received, change: received - total, count: cartCount(), status: 'ok',
   };
+  if (isTrial()) sale.trial = true;
   try { await idb.put('sales', sale); } catch (e) { toast('保存できませんでした：' + e.message, 5000); $('#payOk').disabled = false; return; }
-  enqueue('sale', sale);
+  enqueue('sale', sale, sale.trial);
   for (const it of sale.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
   lastSale = sale;
   $('#doneLabel').textContent = payMethod === 'cash' ? 'おつり' : METHODS[payMethod];
@@ -503,28 +536,38 @@ function printHTML(html) {
 
 // ===== 送信（GAS）：オフラインや失敗は溜めて後で送る =====
 function getQueue() { return loadJSON(LS.queue, []); }
-function enqueue(type, data) { const q = getQueue(); q.push({ type, data, at: Date.now() }); saveJSON(LS.queue, q); renderQueueBadge(); }
+function enqueue(type, data, trial = false) {
+  const key = trial || isTrial() ? LS.trial : LS.queue;
+  if (key === LS.trial && type === 'sale') rememberTrial([data.id]);
+  const q = loadJSON(key, []); q.push({ type, data, at: Date.now() }); saveJSON(key, key === LS.trial ? q.slice(-200) : q); renderQueueBadge();
+}
 function renderQueueBadge() {
   const n = getQueue().length, b = $('#queueBadge');
   if (n && !isTrial()) { b.textContent = `未送信 ${n}件`; show(b); } else hide(b);
   $('#setQueue').textContent = isTrial()
-    ? `お試しモードのため、GASには送りません（記録は端末に残ります。送信待ち ${n}件）。`
+    ? 'お試しモードのため、GASには送りません（記録は端末に残ります）。'
     : (n ? `まだ送れていない記録が ${n}件 あります。` : '記録はすべて送れています。');
 }
 async function postGAS(payload, timeoutMs = 30000) {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    // text/plain にして事前確認（CORS preflight）を起こさない
-    const r = await fetch(settings.url.trim(), {
-      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ token: settings.token }, payload)), signal: ctl.signal, redirect: 'follow',
-    });
-    const j = await r.json();
-    if (!j.ok) throw Object.assign(new Error(j.error || 'GASがエラーを返しました'), { code: j.code });
-    return j;
-  } finally { clearTimeout(t); }
+  const tokens = gasTokens();
+  if (!tokens.length) throw Object.assign(new Error('合言葉がありません。ポルアプリの下で入れてください'), { token: true });
+  for (let i = 0; ; i++) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      // text/plain にして事前確認（CORS preflight）を起こさない
+      const r = await fetch(gasUrl(), {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ token: tokens[i] }, payload)), signal: ctl.signal, redirect: 'follow',
+      });
+      const j = await r.json();
+      if (j.ok) { goodToken = tokens[i]; return j; }
+      // 合言葉で断られた分は受け口で何もしていないので、次の合言葉で送り直してよい
+      if (j.error === BAD_TOKEN && i + 1 < tokens.length) continue;
+      throw Object.assign(new Error(j.error || 'GASがエラーを返しました'), { code: j.code, token: j.error === BAD_TOKEN });
+    } finally { clearTimeout(t); }
+  }
 }
-let flushing = false;
+let flushing = false, tokenWarned = false;
 async function flushQueue({ manual = false } = {}) {
   if (flushing || isTrial()) { renderQueueBadge(); return; }
   if (!navigator.onLine) { renderQueueBadge(); if (manual) toast('いまはネットにつながっていません'); return; }
@@ -539,6 +582,7 @@ async function flushQueue({ manual = false } = {}) {
     if (manual) toast('送りました');
   } catch (e) {
     if (manual) toast('送れませんでした：' + e.message, 4000);
+    else if (e.token && !tokenWarned) { tokenWarned = true; toast('売上を送れていません：' + e.message + (e.message === BAD_TOKEN ? '（ポルアプリの下の「合言葉」を確かめてください）' : ''), 8000); }
   } finally { flushing = false; renderQueueBadge(); }
 }
 
@@ -694,7 +738,7 @@ async function voidTx() {
   s.status = 'void'; s.reason = reason; s.voidAt = new Date().toISOString(); s.voidStaff = currentStaff();
   await idb.put('sales', s);
   for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
-  enqueue('void', { id: s.id, status: 'void', reason, at: s.voidAt });
+  enqueue('void', { id: s.id, status: 'void', reason, at: s.voidAt }, isTrialSale(s));
   hide($('#txModal')); renderHistory(); flushQueue();
   toast(`No.${s.no} を取り消しました`);
 }
@@ -711,11 +755,13 @@ async function refundTx() {
     subtotal: -s.subtotal, orderDiscount: s.orderDiscount, orderDiscountAmt: neg(s.orderDiscountAmt), total: -s.total,
     received: 0, change: 0, count: -s.count, status: 'ok',
   };
+  const trial = isTrialSale(s);
+  if (trial) r.trial = true;
   s.status = 'refunded'; s.reason = reason; s.voidAt = r.datetime; s.refundId = r.id; s.refundNo = r.no;
   await idb.put('sales', r); await idb.put('sales', s);
   for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
-  enqueue('sale', r);
-  enqueue('void', { id: s.id, status: 'refunded', reason, at: r.datetime });
+  enqueue('sale', r, trial);
+  enqueue('void', { id: s.id, status: 'refunded', reason, at: r.datetime }, trial);
   hide($('#txModal')); renderHistory(); flushQueue();
   toast(`返品にしました（返品 No.${r.no}）`);
 }
@@ -957,7 +1003,10 @@ function renderStaffSel() {
   if (cur && !list.includes(cur)) saveJSON(LS.staff, '');
 }
 function openSettings() {
-  $('#setUrl').value = settings.url; $('#setToken').value = settings.token;
+  $('#setUrl').value = settings.url;
+  $('#setTokenInfo').textContent = localStorage.getItem(SHARED_TOKEN_KEY) ? '合言葉：ポルアプリで入れた合言葉を使います（登録済み）。'
+    : settings.token ? '合言葉：このレジに前に入れた物を使っています。ポルアプリの下で入れると、そちらを使います。'
+    : '合言葉：まだ入っていません。ポルアプリの下の「合言葉」で入れてください。';
   $('#setStaff').value = (settings.staff || []).join('、'); $('#setFooter').value = settings.footer || '';
   $('#setBig').checked = settings.big; $('#setSamples').checked = settings.sendSamples;
   $('#setEnv').textContent = window.isSecureContext
@@ -969,7 +1018,7 @@ function saveSettings() {
   const url = $('#setUrl').value.trim();
   if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { toast('GASのURL（https://script.google.com/…）を入れてください', 4000); return false; }
   settings = {
-    url, token: $('#setToken').value.trim(), big: $('#setBig').checked, sendSamples: $('#setSamples').checked,
+    url, token: settings.token, big: $('#setBig').checked, sendSamples: $('#setSamples').checked,
     staff: $('#setStaff').value.split(/[、,，]/).map(s => s.trim()).filter(Boolean), footer: $('#setFooter').value.trim(),
   };
   saveJSON(LS.settings, settings); applySettings(); return true;
@@ -1123,13 +1172,13 @@ function bind() {
   // ブラウザの「戻る」で古い画面がそのまま出た時は読み直す（残したおかいものと食い違わないように）
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   window.addEventListener('online', () => flushQueue());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); flushQueue(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applySettings(); keepAwake(); flushQueue(); } });
   setInterval(() => { if (getQueue().length) flushQueue(); }, 60000);
 }
 
 // ===== はじめ =====
 async function init() {
-  buildKeypad(); bind(); applySettings();
+  moveTrialQueue(); buildKeypad(); bind(); applySettings();
   if (!Array.isArray(products)) {
     try { products = await loadSeed(); } catch (e) { products = []; toast('最初の商品を読めませんでした。「商品」から登録してください。', 5000); }
     saveProducts();
