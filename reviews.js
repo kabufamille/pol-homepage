@@ -1,10 +1,25 @@
-// 口コミ（2026-12-02）。reviews.json を読み、トップの「焼き菓子・パン」の各カードの下に「★平均（件数）」と感想を出す。
+// 口コミ（2026-12-02）。アンケート集計のGAS（?type=reviews）から読む。読めない時は reviews.json（控え）。
+// トップの「焼き菓子・パン」の各カードの下に「★平均（件数）」と感想を出す。
 // ・product がカードの見出し（h4）と同じ回答だけを数える。1商品2件未満なら何も出さない。
-// ・感想（text）は掲載OKの回答だけ reviews.json に入っている。感想が無い商品は星だけ（ボタンなし）。
+// ・感想（text）は掲載の同意があり、シートの「掲載OK」が○の回答だけ返ってくる。感想が無い商品は星だけ（ボタンなし）。
 // ・「感想を見る」で開閉。マウスが使える画面では乗せるだけでも開く（CSSの @media (hover:hover)）。
 (function () {
   var MIN_COUNT = 2;
   var MAX_TEXTS = 5; // 感想は新しい順に5件まで
+  var GAS_URL = 'https://script.google.com/macros/s/AKfycbzeEDn75a4L_JEc9np4zhIBC06kVE1Z1p7SEpLLZCFVWmSgSwtiZoF1EsQqld16kGW6nQ/exec?type=reviews';
+
+  // items が無い返事（GASの更新前・エラー）と、8秒で返らない時は失敗にする
+  function load(url) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 8000);
+    return fetch(url, { signal: ctl.signal })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        clearTimeout(timer);
+        if (!data || !Array.isArray(data.items)) throw new Error('no items');
+        return data;
+      });
+  }
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -72,10 +87,10 @@
   function init() {
     var cards = document.querySelectorAll('#menu .gallery-item');
     if (!cards.length) return;
-    fetch('reviews.json?t=' + Date.now())
-      .then(function (res) { return res.ok ? res.json() : null; })
+    load(GAS_URL)
+      .catch(function () { return load('reviews.json?t=' + Date.now()); })
       .then(function (data) {
-        if (!data || !Array.isArray(data.items) || !data.items.length) return;
+        if (!data.items.length) return;
         var by = {};
         data.items.forEach(function (r) {
           var s = Number(r && r.stars);
