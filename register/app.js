@@ -69,10 +69,10 @@ const discText = d => d.type === 'pct' ? `${d.value}%引き` : `${yen(d.value)}�
 
 // ===== IndexedDB =====
 const idb = {
-  db: null,
+  conn: null,   // 開いた接続（Promise）。同時に呼ばれても1本だけ開く
   open() {
-    if (this.db) return Promise.resolve(this.db);
-    return new Promise((res, rej) => {
+    if (this.conn) return this.conn;
+    const conn = new Promise((res, rej) => {
       const r = indexedDB.open('pol-register', 2);
       r.onupgradeneeded = () => {
         const db = r.result;
@@ -80,17 +80,38 @@ const idb = {
         if (!db.objectStoreNames.contains('sales')) db.createObjectStore('sales', { keyPath: 'id' }).createIndex('day', 'day');
         if (!db.objectStoreNames.contains('cash')) db.createObjectStore('cash', { keyPath: 'id' }).createIndex('day', 'day');
       };
-      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onsuccess = () => { r.result.onclose = () => this.forget(conn); res(r.result); };
       r.onerror = () => rej(r.error);
     });
+    this.conn = conn;
+    return conn;
   },
-  async run(store, mode, fn) {
-    const db = await this.open();
+  // 切れた接続を手放す。ほかの処理が先に開き直した新しい接続は残す
+  forget(conn) {
+    if (this.conn === conn) this.conn = null;
+    conn.then(db => db.close()).catch(() => { /* 開けていない・もう閉じている */ });
+  },
+  async once(conn, store, mode, fn) {
+    const db = await conn;
     return new Promise((res, rej) => {
       const t = db.transaction(store, mode); const req = fn(t.objectStore(store));
       t.oncomplete = () => res(req ? req.result : undefined);
-      t.onerror = () => rej(t.error);
+      // 途中で取り消された時（onabort）も失敗として返す。返さないと会計のボタンが固まる
+      t.onerror = t.onabort = () => rej(t.error || (req && req.error) || new Error('保存が途中で止まりました'));
     });
+  },
+  // iPhone・iPad はアプリを裏に回すと接続を切ることがある。失敗したら開き直して1回だけやり直す
+  // （どれも同じIDへの読み書きなので、2回やっても記録は増えない）
+  async run(store, mode, fn) {
+    const conn = this.open();
+    try { return await this.once(conn, store, mode, fn); }
+    catch (e) {
+      if (e && e.name === 'QuotaExceededError') throw e;
+      this.forget(conn);
+      const again = this.open();
+      try { return await this.once(again, store, mode, fn); }
+      catch (e2) { this.forget(again); throw e2; }
+    }
   },
   get(store, key) { return this.run(store, 'readonly', st => st.get(key)); },
   put(store, v, key) { return this.run(store, 'readwrite', st => key === undefined ? st.put(v) : st.put(v, key)); },
@@ -336,9 +357,9 @@ function renderCart() {
 function setStep(n) { [1, 2, 3].forEach(i => $('#step' + i).classList.toggle('on', i === n)); }
 
 // ===== 数字入力（量り売り・金額・値引き・預かり・入出金） =====
-let padResolve = null, padStr = '', padMode = null;
+let padResolve = null, padStr = '', padMode = null, padFresh = false;   // padFresh＝前の数字が出ていて、まだ何も押していない
 function askNumber(title, hint, initial, { discount = false, allowClear = false } = {}) {
-  padStr = initial ? String(initial) : '';
+  padStr = initial ? String(initial) : ''; padFresh = true;
   padMode = discount ? (discount.type || 'yen') : null;
   $('#padTitle').textContent = title; $('#padHint').textContent = hint;
   $('#padModes').classList.toggle('hidden', !discount);
@@ -354,6 +375,9 @@ function buildKeypad() {
   $('#keypad').innerHTML = keys.map(k => `<button data-k="${k}">${k}</button>`).join('');
   $('#keypad').addEventListener('click', e => {
     const k = e.target.dataset.k; if (!k) return;
+    // 開いて最初に押した数字は、前の数字と置き換える（300→「450」が 300450 にならないように）
+    if (padFresh && k !== '消す') padStr = '';
+    padFresh = false;
     if (k === '消す') padStr = padStr.slice(0, -1);
     else if (padStr.length < 7) padStr = (padStr + k).replace(/^0+(?=\d)/, '');
     renderPad();
@@ -490,7 +514,7 @@ async function confirmPay() {
     received, change: received - total, count: cartCount(), status: 'ok',
   };
   if (isTrial()) sale.trial = true;
-  try { await idb.put('sales', sale); } catch (e) { toast('保存できませんでした：' + e.message, 5000); $('#payOk').disabled = false; return; }
+  try { await idb.put('sales', sale); } catch (e) { console.warn('会計を保存できません', e); toast('保存できません。アプリを開き直してください（おかいものは残っています）', 8000); $('#payOk').disabled = false; return; }
   enqueue('sale', sale, sale.trial);
   for (const it of sale.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
   lastSale = sale;
@@ -541,6 +565,13 @@ function enqueue(type, data, trial = false) {
   if (key === LS.trial && type === 'sale') rememberTrial([data.id]);
   const q = loadJSON(key, []); q.push({ type, data, at: Date.now() }); saveJSON(key, key === LS.trial ? q.slice(-200) : q); renderQueueBadge();
 }
+// 送れた1件だけを消す。別の画面が先に消していることがあるので、先頭ではなく、送った物そのものをさがす
+// （取消は会計と同じIDなので種類も見る）
+function dequeue(it) {
+  const q = getQueue(), i = q.findIndex(x => x.type === it.type && x.data.id === it.data.id && x.at === it.at);
+  if (i >= 0) { q.splice(i, 1); saveJSON(LS.queue, q); }
+  return q;
+}
 function renderQueueBadge() {
   const n = getQueue().length, b = $('#queueBadge');
   if (n && !isTrial()) { b.textContent = `未送信 ${n}件`; show(b); } else hide(b);
@@ -577,7 +608,7 @@ async function flushQueue({ manual = false } = {}) {
     while (q.length) {
       const it = q[0];
       await postGAS({ action: it.type, [it.type === 'sale' ? 'sale' : 'data']: it.data });
-      q = getQueue(); q.shift(); saveJSON(LS.queue, q);   // 送れた1件だけ消す
+      q = dequeue(it);
     }
     if (manual) toast('送りました');
   } catch (e) {
