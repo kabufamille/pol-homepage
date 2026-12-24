@@ -426,12 +426,12 @@
 
   // ===== ポルアプリへ戻る =====
   // 送り終わる前に移ると送信が止まるので、先にたずねる
-  $('toApp').addEventListener('click', e => {
+  document.querySelectorAll('.toapp').forEach(a => a.addEventListener('click', e => {
     // 送れずに脇に置いたもの（bad）も、端末に保存できていなければ移ると消える
     const lose = queued().concat(bad()).some(i => memBlobs.has(i.id));
     if (!queued().length && !lose) return;
     if (!window.confirm('まだ送り終わっていません。\n' + (lose ? '移ると、撮ったものが消えます。' : '移ると送信が止まります（次にポルカメラを開くと続きを送ります）。') + '\n移りますか？')) e.preventDefault();
-  });
+  }));
 
   // ===== 設定 =====
   function openSettings(msg) {

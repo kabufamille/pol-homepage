@@ -13,16 +13,16 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <!-- css・js のどれかを直したら、4か所の ?v= と sw.js の V を同じ新しい値に変える（古い版が残らないように） -->
-<link rel="stylesheet" href="style.css?v=20261224a">
+<link rel="stylesheet" href="style.css?v=20261224b">
 </head>
 <body>
 <p id="trial" class="trial" hidden>お試し（撮ったものは保存されません）</p>
 
 <main id="home" class="screen">
+  <a id="toApp" class="toapp" href="../app/">◀ ポルアプリのトップへ</a>
   <h1>今日は何を作る？</h1>
   <div id="products" class="products"></div>
   <div class="foot">
-    <a id="toApp" class="link" href="../app/">‹ ポルアプリへ戻る</a>
     <button id="openSettings" class="link" type="button">設定</button>
   </div>
 </main>
@@ -58,6 +58,7 @@
 </main>
 
 <main id="settings" class="screen" hidden>
+  <a class="toapp" href="../app/">◀ ポルアプリのトップへ</a>
   <h1>設定</h1>
   <form id="tokenForm">
     <label for="token">合言葉</label>
@@ -74,8 +75,8 @@
   <button id="retry" type="button" hidden>もう一度送る</button>
 </footer>
 
-<script src="config.js?v=20261224a"></script>
-<script src="core.js?v=20261224a"></script>
-<script src="app.js?v=20261224a"></script>
+<script src="config.js?v=20261224b"></script>
+<script src="core.js?v=20261224b"></script>
+<script src="app.js?v=20261224b"></script>
 </body>
 </html>
