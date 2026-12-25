@@ -49,7 +49,8 @@ function tokenMark(s) { let h = 0; for (const c of s) h = (h * 31 + c.codePointA
     const reg = load('pol.sendQueue', []).length;
     const cam = Number(localStorage.getItem('polcam.pending')) || 0;
     const t = load('pol.tsushin', { wait: 0, photo: 0 });
-    const why = [t.photo ? '写真がまだ' : '', t.wait ? '確認待ち ' + t.wait + '件' : ''].filter(Boolean).join('・');
+    const fixed = Math.min(Number(t.fixed) || 0, t.wait), wait = t.wait - fixed; // wait は「直した文」も含めた合計。fixed を返さない古い受け口なら 0
+    const why = [fixed ? '直した文があります ' + fixed + '件' : '', t.photo ? '写真がまだ' : '', wait ? '確認待ち ' + wait + '件' : ''].filter(Boolean).join('・');
     tile('reg', reg, '未送信 ' + reg + '件');
     tile('cam', cam, '未送信 ' + cam + '件');
     tile('tsu', t.wait + t.photo, why);
@@ -77,7 +78,7 @@ function tokenMark(s) { let h = 0; for (const c of s) h = (h * 31 + c.codePointA
       if (j.ok) { localStorage.removeItem('pol.tokenBad'); localStorage.setItem('pol.tokenOk', tokenMark(token)); }
       else if (j.error === '合言葉がちがいます') localStorage.setItem('pol.tokenBad', '1');
       if (!j.ok || !j.tsushin) return;
-      localStorage.setItem('pol.tsushin', JSON.stringify({ wait: Number(j.tsushin.wait) || 0, photo: Number(j.tsushin.photo) || 0 }));
+      localStorage.setItem('pol.tsushin', JSON.stringify({ wait: Number(j.tsushin.wait) || 0, fixed: Number(j.tsushin.fixed) || 0, photo: Number(j.tsushin.photo) || 0 }));
       draw();
     } catch (err) { console.warn('件数を取れません', err); }
     finally { clearTimeout(timer); if (mine === asked) tell(false); } // 後から始めた確認がある時は、そちらの結果を待つ
