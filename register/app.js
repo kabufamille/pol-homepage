@@ -575,7 +575,8 @@ function dequeue(it) {
 // ホーム画面のポルアプリのアイコンに、レジとカメラの未送信の合計を出す（使えない端末では何もしない）
 function setIconBadge(n) {
   if (!navigator.setAppBadge) return;
-  const total = n + (Number(localStorage.getItem('polcam.pending')) || 0);
+  const t = loadJSON('pol.tsushin', {});
+  const total = n + (Number(localStorage.getItem('polcam.pending')) || 0) + (t.wait || 0) + (t.photo || 0);
   (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
 }
 function renderQueueBadge() {

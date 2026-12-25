@@ -368,6 +368,7 @@
     if (!navigator.setAppBadge) return;
     let reg = 0;
     try { reg = JSON.parse(localStorage.getItem('pol.sendQueue') || '[]').length; } catch {}
+    try { const t = JSON.parse(localStorage.getItem('pol.tsushin') || '{}'); reg += (t.wait || 0) + (t.photo || 0); } catch {}
     (n + reg ? navigator.setAppBadge(n + reg) : navigator.clearAppBadge()).catch(() => {});
   }
 
