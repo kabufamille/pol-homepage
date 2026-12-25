@@ -25,6 +25,7 @@ strong{font-size:19px}
 .off .badge{background:#75686e;color:#fff}
 .token{margin:0 18px 28px;padding:14px 16px;border:1px solid #ecd9e1;border-radius:18px;background:#fff;font-size:16px}
 .token strong{font-size:16px}
+.token strong.bad{color:#b3261e}
 .token .note{font-size:13px;color:#6d5f65;margin-top:4px}
 .token summary{min-height:44px;display:flex;align-items:center;color:#a8446e;font-weight:700;cursor:pointer}
 .token form{display:flex;gap:8px}
