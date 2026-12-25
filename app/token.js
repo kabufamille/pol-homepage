@@ -33,6 +33,20 @@ function tokenMark(s) { let h = 0; for (const c of s) h = (h * 31 + c.codePointA
   draw();
 })();
 
+// pol通信を開く時だけ、合言葉を URL の # の後ろに付けて渡す（# の後ろはサーバーへの通信に含まれない。? には付けない）
+(function () {
+  'use strict';
+  const a = document.getElementById('tsuLink'), base = a.getAttribute('href');
+  const reset = () => a.setAttribute('href', base);
+  a.addEventListener('click', () => {
+    const token = localStorage.getItem('polcam_token');
+    if (!token || localStorage.getItem('pol.tokenBad')) return reset();
+    a.setAttribute('href', base + '#t=' + encodeURIComponent(token));
+    setTimeout(reset, 1000); // 画面に合言葉の付いたリンクを残さない
+  });
+  window.addEventListener('pageshow', reset);
+})();
+
 // 件数のバッジ：部門ごとの数をタイルに、合計をホーム画面のアイコンに出す
 (function () {
   'use strict';
