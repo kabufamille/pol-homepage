@@ -1,13 +1,20 @@
 // 合言葉は入口で一度入れる。ポルカメラと同じ場所に置き、polレジもここを読む。値は画面に出さない
+// どの合言葉が通ったかの印。合言葉そのものは書かず、短い数にして見くらべるだけに使う
+function tokenMark(s) { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) | 0; return String(h); }
+
 (function () {
   'use strict';
   const KEY = 'polcam_token', $ = id => document.getElementById(id);
-  // 入れる欄は、まだ入っていない時と、受け口に断られた時（pol.tokenBad）だけ出す
+  // 入れる欄は、受け口で通ったと分かっている時（pol.tokenOk）だけ隠す。
+  // 一度通った合言葉は、次に電波が無くても「登録済み」のまま。合言葉が変われば確かめ直す
+  let checking = false;
   const draw = () => {
-    const has = !!localStorage.getItem(KEY), bad = has && !!localStorage.getItem('pol.tokenBad');
-    $('tokenState').textContent = !has ? 'まだ入っていません' : bad ? 'ちがいます。入れ直してください' : '登録済み';
+    const token = localStorage.getItem(KEY), bad = token && !!localStorage.getItem('pol.tokenBad');
+    const ok = token && !bad && localStorage.getItem('pol.tokenOk') === tokenMark(token);
+    $('tokenState').textContent = !token ? 'まだ入っていません' : bad ? 'ちがいます。入れ直してください' : ok ? '登録済み'
+      : checking ? '確かめています' : 'まだ確かめていません';
     $('tokenState').className = bad ? 'bad' : '';
-    $('tokenBox').hidden = has && !bad;
+    $('tokenBox').hidden = !!(ok || (checking && token && !bad));
   };
   $('tokenForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -15,13 +22,14 @@
     if (!v) return;
     localStorage.setItem(KEY, v);
     localStorage.removeItem('pol.tokenBad');
+    localStorage.removeItem('pol.tokenOk');
     localStorage.setItem('pol.live', '1'); // レジ：合言葉を持った端末は、以後お試し扱いにしない
     $('token').value = '';
     $('tokenBox').open = false;
     draw();
   });
   window.addEventListener('pageshow', draw);
-  window.addEventListener('pol.token', draw); // 下の件数取得で、通った・断られたが分かった時
+  window.addEventListener('pol.token', e => { checking = !!e.detail; draw(); }); // 下の件数取得で、通った・断られたが分かった時
   draw();
 })();
 
@@ -50,24 +58,29 @@
     btn.hidden = !(navigator.setAppBadge && window.Notification && Notification.permission === 'default');
     if (navigator.setAppBadge) (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
   }
+  let asked = 0;
   // pol通信の件数を取り直す。取れない時は前の数のまま
   async function refresh() {
     draw();
     const token = localStorage.getItem('polcam_token');
     if (!token || !navigator.onLine) return;
+    const tell = checking => window.dispatchEvent(new CustomEvent('pol.token', { detail: checking }));
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000); // 電波が弱い時に待ち続けない
+    const mine = ++asked;
+    tell(true);
     try {
       // text/plain にして事前確認（CORS preflight）を起こさない
-      const res = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token, action: 'counts' }) });
+      const res = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token, action: 'counts' }), signal: ctl.signal });
       const j = await res.json();
       if (localStorage.getItem('polcam_token') !== token) return; // 待つ間に入れ直された時は、前の返事を使わない
       // 通信失敗やほかのエラーでは、合言葉の状態を変えない
-      if (j.ok) localStorage.removeItem('pol.tokenBad');
+      if (j.ok) { localStorage.removeItem('pol.tokenBad'); localStorage.setItem('pol.tokenOk', tokenMark(token)); }
       else if (j.error === '合言葉がちがいます') localStorage.setItem('pol.tokenBad', '1');
-      window.dispatchEvent(new Event('pol.token'));
       if (!j.ok || !j.tsushin) return;
       localStorage.setItem('pol.tsushin', JSON.stringify({ wait: Number(j.tsushin.wait) || 0, photo: Number(j.tsushin.photo) || 0 }));
       draw();
     } catch (err) { console.warn('件数を取れません', err); }
+    finally { clearTimeout(timer); if (mine === asked) tell(false); } // 後から始めた確認がある時は、そちらの結果を待つ
   }
   btn.addEventListener('click', () => { Promise.resolve(Notification.requestPermission()).then(draw); });
   document.getElementById('tokenForm').addEventListener('submit', refresh);

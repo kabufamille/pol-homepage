@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#ed8cb3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 <title>polレジ</title>
 </head>
 <body>
@@ -107,6 +107,7 @@
   <div class="sheet small center">
     <div class="spinner"></div>
     <p id="busyText">見ています…</p>
+    <button class="btn ghost" id="busyCancel">やめて手で押す</button>
   </div>
 </div>
 
@@ -351,6 +352,7 @@
       <label class="check"><input type="checkbox" id="setSamples" checked> 認識のときに見本写真も送る</label>
     </form>
     <p class="hint" id="setQueue"></p>
+    <p class="hint held" id="setHeld"></p>
     <p class="hint" id="setEnv"></p>
     <div class="row">
       <button class="btn ghost" id="setFlush">未送信をいま送る</button>
@@ -360,10 +362,11 @@
   </div>
 </div>
 
+<div class="failbar hidden" id="failBar" role="alert"><span id="failText"></span><button class="btn small" id="failClose">とじる</button></div>
 <div class="toast hidden" id="toast"></div>
 <!-- 印刷用（レシート・日報）。画面には出ない -->
 <div id="printArea" class="printarea"></div>
 
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

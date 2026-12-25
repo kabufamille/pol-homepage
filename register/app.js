@@ -36,6 +36,13 @@ function toast(msg, ms = 2500) {
   const t = $('#toast'); t.textContent = msg; show(t);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => hide(t), ms);
 }
+// 消えると困る失敗は、押して閉じるまで上の帯に出したままにする
+function showFail(msg) { $('#failText').textContent = msg; show($('#failBar')); }
+// 失敗の文に英語を出さない。元の文はコンソールに残す
+function failText(e, other = '電波がとどきません') {
+  console.warn(e);
+  return e && /[ぁ-んァ-ヶ一-龠]/.test(e.message) ? e.message : e && e.refused ? '受け口でエラーが出ました' : other;
+}
 function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
 function saveJSON(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
 const pad2 = n => String(n).padStart(2, '0');
@@ -96,8 +103,8 @@ const idb = {
     return new Promise((res, rej) => {
       const t = db.transaction(store, mode); const req = fn(t.objectStore(store));
       t.oncomplete = () => res(req ? req.result : undefined);
-      // 途中で取り消された時（onabort）も失敗として返す。返さないと会計のボタンが固まる
-      t.onerror = t.onabort = () => rej(t.error || (req && req.error) || new Error('保存が途中で止まりました'));
+      // 失敗も途中の取り消しも、最後は必ず onabort に来る。返さないと会計のボタンが固まる
+      t.onabort = () => rej(t.error || new Error('保存が途中で止まりました'));
     });
   },
   // iPhone・iPad はアプリを裏に回すと接続を切ることがある。失敗したら開き直して1回だけやり直す
@@ -245,6 +252,8 @@ const cartCount = () => cart.reduce((s, l) => s + l.qty, 0);
 
 function snapshot() { undoStack.push(JSON.stringify({ cart, orderDiscount })); if (undoStack.length > 30) undoStack.shift(); }
 function undo() { if (!undoStack.length) return; const s = JSON.parse(undoStack.pop()); cart = s.cart; orderDiscount = s.orderDiscount; renderCart(); }
+// 登録から消えた商品の行は、名前も値段も出せないので外す
+function dropMissing() { cart = cart.filter(l => prodById(l.productId)); }
 
 function addProduct(p, { confidence = 1, recognized = false, qty = 1 } = {}) {
   if (ptype(p) === 'fixed') {
@@ -263,10 +272,10 @@ function renderTabs() {
 }
 function productButton(p, { counts = false } = {}) {
   const n = soldCounts[p.id] || 0;
-  return `<button class="pbtn ${p.category} ${p.soldOut ? 'soldout' : ''}" data-id="${p.id}">
+  return `<button class="pbtn ${p.category} ${p.soldOut ? 'soldout' : ''}" data-id="${esc(p.id)}">
     ${p.soldOut ? '<span class="soldtag">品切れ</span>' : ''}
     ${counts && n ? `<span class="cnt">${n}</span>` : ''}
-    ${p.photoIds && p.photoIds[0] ? `<img data-photo="${p.photoIds[0]}" alt="">` : `<span class="sym">${CAT[p.category]?.sym || ''}</span>`}
+    ${p.photoIds && p.photoIds[0] ? `<img data-photo="${esc(p.photoIds[0])}" alt="">` : `<span class="sym">${CAT[p.category]?.sym || ''}</span>`}
     <span class="nm">${esc(p.name)}</span><span class="pr ${unpriced(p) ? 'unset' : ''}">${esc(priceText(p))}</span></button>`;
 }
 async function fillPhotos(root) {
@@ -319,6 +328,7 @@ async function restoreCart() {
 // ===== 描画：カート =====
 function renderCart() {
   const ul = $('#cart');
+  dropMissing();
   if (!cart.length) {
     ul.innerHTML = '<li class="empty">まだ何もありません。<br>写真を撮るか、商品を押してください。</li>';
     orderDiscount = null;
@@ -328,7 +338,7 @@ function renderCart() {
       const t = ptype(p);
       let detail = '';
       if (t === 'fixed') detail = `${yen(p.price)} × ${l.qty}`;
-      else if (t === 'perUnit') detail = l.enteredQty == null ? '<span class="need">量を入れてください</span>' : `${l.enteredQty}${parseUnit(p.perUnit).suffix}（${priceText(p)}）`;
+      else if (t === 'perUnit') detail = l.enteredQty == null ? '<span class="need">量を入れてください</span>' : `${l.enteredQty}${esc(parseUnit(p.perUnit).suffix)}（${esc(priceText(p))}）`;
       else detail = l.enteredAmount == null ? `<span class="need">${unpriced(p) ? '価格未設定：' : ''}金額を入れてください</span>` : (unpriced(p) ? '価格未設定・金額入力' : '金額入力');
       if (l.discount) detail += ` <span class="disc">${discText(l.discount)}（−${yen(lineDisc(l)).slice(1)}）</span>`;
       const opts = (p.options || []).map(o => `<button class="opt ${l.options.includes(o) ? 'on' : ''}" data-act="opt" data-opt="${esc(o)}">${esc(o)}</button>`).join('');
@@ -357,8 +367,9 @@ function renderCart() {
 function setStep(n) { [1, 2, 3].forEach(i => $('#step' + i).classList.toggle('on', i === n)); }
 
 // ===== 数字入力（量り売り・金額・値引き・預かり・入出金） =====
-let padResolve = null, padStr = '', padMode = null, padFresh = false;   // padFresh＝前の数字が出ていて、まだ何も押していない
-function askNumber(title, hint, initial, { discount = false, allowClear = false } = {}) {
+let padResolve = null, padStr = '', padMode = null, padZero = false, padFresh = false;   // padFresh＝前の数字が出ていて、まだ何も押していない
+function askNumber(title, hint, initial, { discount = false, allowClear = false, zero = false } = {}) {
+  padZero = zero;   // 0円も入れてよい所
   padStr = initial ? String(initial) : ''; padFresh = true;
   padMode = discount ? (discount.type || 'yen') : null;
   $('#padTitle').textContent = title; $('#padHint').textContent = hint;
@@ -388,12 +399,14 @@ function buildKeypad() {
   });
   $('#padCancel').onclick = () => closePad(undefined);
   $('#padClear').onclick = () => closePad(null);
-  $('#padOk').onclick = () => {
+  $('#padOk').onclick = async () => {
     const n = parseInt(padStr || '0', 10);
     if (padMode) {
       if (padMode === 'pct' && n > 100) { toast('100%までです'); return; }
       closePad(n > 0 ? { type: padMode, value: n } : null);
-    } else closePad(n > 0 ? n : undefined);
+    } else if (n > 0) closePad(n);
+    else if (!padZero) toast('0より大きい数を入れてください');
+    else if (await ask('0円です', '0円のまま入れますか？', { yes: '0円で入れる', no: '直す' })) closePad(0);
   };
 }
 
@@ -422,7 +435,7 @@ async function inputForLine(l) {
     const v = await askNumber(p.name, `量を入れてください（${u.suffix || '数'}）。${priceText(p)}`, l.enteredQty);
     if (v != null) { snapshot(); l.enteredQty = v; }
   } else if (t === 'open') {
-    const v = await askNumber(p.name, unpriced(p) ? '価格未設定の商品です。金額を入れてください（円）' : '金額を入れてください（円）', l.enteredAmount);
+    const v = await askNumber(p.name, unpriced(p) ? '価格未設定の商品です。金額を入れてください（円）' : '金額を入れてください（円）', l.enteredAmount, { zero: true });
     if (v != null) { snapshot(); l.enteredAmount = v; }
   }
   renderCart();
@@ -560,17 +573,55 @@ function printHTML(html) {
 
 // ===== 送信（GAS）：オフラインや失敗は溜めて後で送る =====
 function getQueue() { return loadJSON(LS.queue, []); }
-function enqueue(type, data, trial = false) {
-  const key = trial || isTrial() ? LS.trial : LS.queue;
-  if (key === LS.trial && type === 'sale') rememberTrial([data.id]);
-  const q = loadJSON(key, []); q.push({ type, data, at: Date.now() }); saveJSON(key, key === LS.trial ? q.slice(-200) : q); renderQueueBadge();
+function enqueue(type, data, trial = false) { enqueueAll([{ type, data }], trial); }
+// 組になる記録（返品と、元の会計の印）は1回で書く。片方だけ残らないように
+function enqueueAll(items, trial = false) {
+  const key = trial || isTrial() ? LS.trial : LS.queue, at = Date.now();
+  try {
+    if (key === LS.trial) rememberTrial(items.filter(x => x.type === 'sale').map(x => x.data.id));
+    const q = loadJSON(key, []).concat(items.map(x => ({ type: x.type, data: x.data, at })));
+    saveJSON(key, key === LS.trial ? q.slice(-200) : q);
+  } catch (e) {
+    console.warn('送信待ちに入れられません', e);
+    showFail('この記録は端末に残りましたが、売上シートへ送る準備ができませんでした。けんじに知らせてください。');
+  }
+  renderQueueBadge();
 }
 // 送れた1件だけを消す。別の画面が先に消していることがあるので、先頭ではなく、送った物そのものをさがす
 // （取消は会計と同じIDなので種類も見る）
+const sameItem = (x, it) => x.type === it.type && x.data.id === it.data.id && x.at === it.at;
 function dequeue(it) {
-  const q = getQueue(), i = q.findIndex(x => x.type === it.type && x.data.id === it.data.id && x.at === it.at);
+  const q = getQueue(), i = q.findIndex(x => sameItem(x, it));
   if (i >= 0) { q.splice(i, 1); saveJSON(LS.queue, q); }
-  return q;
+}
+// 受け口に断られた1件は、消さずに同じ並びのまま印（held）を付けて脇に置き、後ろを先に送る
+const HELD_WAIT = 10 * 60 * 1000;   // 脇に置いた物を自動で送り直す間隔
+const REFUSE_STOP = 3;              // 続けて断られたら受け口全体の不調とみて、その回はやめる
+function markHeld(it, why) {
+  const q = getQueue(), x = q.find(y => sameItem(y, it));
+  if (x) { x.held = { at: Date.now(), why }; saveJSON(LS.queue, q); }
+}
+// 同じ会計の記録か（会計・取消・返品・返品済みの印は、会計IDか元の会計IDでつながる）
+const saleIds = it => [it.data.id, it.data.refundOf].filter(Boolean);
+// 同じ会計の、先に送る記録がまだ残っているか。取消だけ先に送ると、受け口に会計が無くて取消が消えるため待たせる
+const waitsEarlier = (q, i) => { const ids = saleIds(q[i]); return q.slice(0, i).some(x => saleIds(x).some(id => ids.includes(id))); };
+// 次に送る1件。新しい物が先、脇に置いた物は時間がたった時か、手で「いま送る」を押した時
+function nextToSend(tried, manual) {
+  const q = getQueue(), ok = q.filter((it, i) => !tried.some(t => sameItem(it, t)) && !waitsEarlier(q, i));
+  return ok.find(it => !it.held) || ok.find(it => manual || Date.now() - it.held.at >= HELD_WAIT) || null;
+}
+// 断られて止まっている物と、それを待っている物
+function stuckItems() {
+  const q = getQueue(), ids = new Set(), out = [];
+  for (const it of q) if (it.held || saleIds(it).some(id => ids.has(id))) { out.push(it); saleIds(it).forEach(id => ids.add(id)); }
+  return out;
+}
+function itemText(it) {
+  const d = it.data, when = d.datetime || d.at;
+  const what = it.type === 'sale' ? `${d.kind === 'refund' ? '返品' : '会計'} No.${d.no} ${yen(d.total)}`
+    : it.type === 'void' ? (d.status === 'void' ? '会計の取消' : '「返品済み」の印')
+    : `${{ float: '釣り銭準備金', in: '入金', out: '出金', close: 'レジ締め' }[d.type] || '入出金'} ${yen(d.amount || 0)}`;
+  return `${when ? dtText(when) + ' ' : ''}${what}：${it.held ? it.held.why : '上の記録が送れるのを待っています'}`;
 }
 // ホーム画面のポルアプリのアイコンに、レジとカメラの未送信の合計を出す（使えない端末では何もしない）
 function setIconBadge(n) {
@@ -580,30 +631,33 @@ function setIconBadge(n) {
   (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
 }
 function renderQueueBadge() {
-  const n = getQueue().length, b = $('#queueBadge');
+  const n = getQueue().length, stuck = isTrial() ? [] : stuckItems(), b = $('#queueBadge');
   setIconBadge(isTrial() ? 0 : n);
-  if (n && !isTrial()) { b.textContent = `未送信 ${n}件`; show(b); } else hide(b);
+  if (n && !isTrial()) { b.textContent = `未送信 ${n}件` + (stuck.length ? `（うち${stuck.length}件は止まっています）` : ''); show(b); } else hide(b);
   $('#setQueue').textContent = isTrial()
     ? 'お試しモードのため、GASには送りません（記録は端末に残ります）。'
     : (n ? `まだ送れていない記録が ${n}件 あります。` : '記録はすべて送れています。');
+  $('#setHeld').innerHTML = stuck.length ? `<b>送れずに止まっている記録 ${stuck.length}件</b>（消えていません。10分おきに自動で送り直します。続く時はけんじに知らせてください）<br>${stuck.map(it => esc(itemText(it))).join('<br>')}` : '';
 }
-async function postGAS(payload, timeoutMs = 30000) {
+async function postGAS(payload, timeoutMs = 30000, stop = null) {
   const tokens = gasTokens();
   if (!tokens.length) throw Object.assign(new Error('合言葉がありません。ポルアプリの下で入れてください'), { token: true });
   for (let i = 0; ; i++) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
+    const onStop = () => ctl.abort(); if (stop) stop.addEventListener('abort', onStop);
     try {
+      if (stop && stop.aborted) throw new Error('やめました');
       // text/plain にして事前確認（CORS preflight）を起こさない
       const r = await fetch(gasUrl(), {
         method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(Object.assign({ token: tokens[i] }, payload)), signal: ctl.signal, redirect: 'follow',
       });
-      const j = await r.json();
+      const j = await r.json().catch(e => { throw e && e.name === 'AbortError' ? e : new Error('受け口から正しい返事がありません'); });
       if (j.ok) { goodToken = tokens[i]; return j; }
       // 合言葉で断られた分は受け口で何もしていないので、次の合言葉で送り直してよい
       if (j.error === BAD_TOKEN && i + 1 < tokens.length) continue;
-      throw Object.assign(new Error(j.error || 'GASがエラーを返しました'), { code: j.code, token: j.error === BAD_TOKEN });
-    } finally { clearTimeout(t); }
+      throw Object.assign(new Error(j.error || 'GASがエラーを返しました'), { code: j.code, token: j.error === BAD_TOKEN, refused: j.error !== BAD_TOKEN });
+    } finally { clearTimeout(t); if (stop) stop.removeEventListener('abort', onStop); }
   }
 }
 let flushing = false, tokenWarned = false;
@@ -612,35 +666,49 @@ async function flushQueue({ manual = false } = {}) {
   if (!navigator.onLine) { renderQueueBadge(); if (manual) toast('いまはネットにつながっていません'); return; }
   flushing = true;
   try {
-    let q = getQueue();
-    while (q.length) {
-      const it = q[0];
-      await postGAS({ action: it.type, [it.type === 'sale' ? 'sale' : 'data']: it.data });
-      q = dequeue(it);
+    const tried = []; let it, bad = 0;
+    while (bad < REFUSE_STOP && (it = nextToSend(tried, manual))) {
+      try { await postGAS({ action: it.type, [it.type === 'sale' ? 'sale' : 'data']: it.data }); }
+      catch (e) {
+        // 電波・合言葉のせいなら全部待つ。この1件だけ断られたのなら脇に置いて次へ
+        if (!e.refused) throw e;
+        tried.push(it); bad++; markHeld(it, failText(e)); renderQueueBadge(); continue;
+      }
+      dequeue(it); bad = 0;
     }
-    if (manual) toast('送りました');
+    if (manual) { const n = getQueue().length; toast(n ? `${n}件 送れませんでした。記録は残しています` : '送りました', n ? 5000 : 2500); }
   } catch (e) {
-    if (manual) toast('送れませんでした：' + e.message, 4000);
+    if (manual) toast('送れませんでした：' + failText(e), 4000);
     else if (e.token && !tokenWarned) { tokenWarned = true; toast('売上を送れていません：' + e.message + (e.message === BAD_TOKEN ? '（ポルアプリの下の「合言葉」を確かめてください）' : ''), 8000); }
   } finally { flushing = false; renderQueueBadge(); }
 }
 
 // ===== 写真→認識 =====
+const BUSY_MAX = 30000;   // これより長くは待たせない（お客さまの前で止まらないように）
+let busyStop = null;
 async function onPhotoChosen(file) {
   if (!file) return;
   setStep(2);
+  const ctl = new AbortController();
+  const stopped = new Promise((_, rej) => { busyStop = why => { rej(Object.assign(new Error(why), { stopped: why })); ctl.abort(); }; });
+  const timer = setTimeout(() => busyStop('late'), BUSY_MAX);
   $('#busyText').textContent = isTrial() ? 'お試し中：写真は見ずに選んでいます…' : '見ています…'; show($('#busyModal'));
   let dataUrl, items;
   try {
-    dataUrl = await shrink(file, 1024, 0.8);
-    items = isTrial() ? await mockRecognize() : await gasRecognize(dataUrl);
+    // やめた後に届いた返事は使わない
+    [dataUrl, items] = await Promise.race([stopped, (async () => {
+      const u = await shrink(file, 1024, 0.8);
+      return [u, isTrial() ? await mockRecognize() : await gasRecognize(u, ctl.signal)];
+    })()]);
   } catch (e) {
     hide($('#busyModal'));
     if (e.code === 'limit') toast(e.message, 8000); // 読み取りの回数の上限：手で押して会計を続ける
-    else toast('うまく見られませんでした。商品を手で押してください。（' + e.message + '）', 4500);
+    else if (e.stopped === 'late') toast('時間がかかっています。商品を手で押してください。', 5000);
+    else if (e.stopped) toast('やめました。商品を手で押してください。');
+    else toast(failText(e).replace(/。$/, '') + '。商品を手で押してください。', 5000);
     setStep(cart.length ? 3 : 1);
     return;
-  }
+  } finally { clearTimeout(timer); busyStop = null; }
   hide($('#busyModal'));
   openRec(dataUrl, items);
 }
@@ -653,7 +721,7 @@ async function mockRecognize() {
   out.push({ name: 'お試しのわからない商品', qty: 1, confidence: 0.3 });
   return out;
 }
-async function gasRecognize(dataUrl) {
+async function gasRecognize(dataUrl, stop) {
   const visible = products.filter(p => !p.hidden);
   const samples = [];
   if (settings.sendSamples) {
@@ -664,13 +732,15 @@ async function gasRecognize(dataUrl) {
   const j = await postGAS({
     action: 'recognize', image: b64of(dataUrl), names: visible.map(p => p.name),
     descs: Object.fromEntries(visible.filter(p => p.desc).map(p => [p.name, p.desc])), samples,
-  }, 60000);
+  }, 60000, stop);
   return Array.isArray(j.items) ? j.items : [];
 }
 function matchProduct(name) {
   const n = norm(name);
   const vis = products.filter(p => !p.hidden);
-  return vis.find(p => norm(p.name) === n) || vis.find(p => n && (norm(p.name).includes(n) || n.includes(norm(p.name)))) || null;
+  const same = vis.find(p => norm(p.name) === n);
+  // 名前が一部だけ合う商品は、似た別の商品かもしれない（fuzzy）。候補には出すが「あやしい」にする
+  return { p: same || vis.find(p => n && (norm(p.name).includes(n) || n.includes(norm(p.name)))) || null, fuzzy: !same };
 }
 // 信頼度の段階（ケーキは基準を高めに）
 function confLevel(c, category) {
@@ -681,8 +751,8 @@ let recRows = [];
 function openRec(dataUrl, items) {
   $('#recPhoto').src = dataUrl;
   recRows = items.map(it => {
-    const p = matchProduct(it.name);
-    return { id: uid(), productId: p ? p.id : null, rawName: it.name, qty: Math.max(1, parseInt(it.qty, 10) || 1), confidence: Number(it.confidence ?? 0.5), trial: isTrial() };
+    const { p, fuzzy } = matchProduct(it.name);
+    return { fuzzy, id: uid(), productId: p ? p.id : null, rawName: it.name, qty: Math.max(1, parseInt(it.qty, 10) || 1), confidence: Number(it.confidence ?? 0.5), trial: isTrial() };
   });
   // お試しモードは写真を見ていないので、帯を出して自信の目安を隠す
   $('#recTrialBanner').classList.toggle('hidden', !isTrial());
@@ -695,11 +765,11 @@ function renderRec() {
   box.innerHTML = recRows.map(r => {
     const p = r.productId ? prodById(r.productId) : null;
     // お試しの候補は自信の％を出さない（数字があると本物に見えるため）
-    const lv = r.trial ? 'trial' : p ? confLevel(r.confidence, p.category) : 'low';
+    const lv = r.trial ? 'trial' : p && !r.fuzzy ? confLevel(r.confidence, p.category) : 'low';
     const mark = { high: '●', mid: '▲', low: '✕', trial: '試' }[lv];
     const pct = Math.round(r.confidence * 100);
     const name = (r.trial ? '<span class="trialtag">お試し</span>' : '') + (p ? `${CAT[p.category]?.sym || ''} ${esc(p.name)}` : '？ わからない商品');
-    const conf = r.trial ? '' : ` ・ 自信 ${pct}%`;
+    const conf = r.trial ? '' : r.fuzzy ? ` ・ 写真の答えは「${esc(r.rawName)}」。名前がちがいます` : ` ・ 自信 ${pct}%`;
     const sub = p ? `${esc(priceText(p))}${conf}${p.soldOut ? ' ・ 品切れ中' : ''}` : `「${esc(r.rawName)}」は登録にありません。えらび直してください`;
     return `<div class="reccard ${lv}" data-id="${r.id}">
       <span class="mark">${mark}</span><div class="nm">${name}<small>${sub}</small></div>
@@ -764,27 +834,51 @@ async function openTx(id) {
     ${s.refundOf ? `<p>元の取引：No.${esc(s.refundOfNo)}（${esc(s.refundOfDay)}）</p>` : ''}
     ${s.refundId ? `<p>返品の取引：No.${esc(s.refundNo)}</p>` : ''}`;
   const canAct = s.kind === 'sale' && s.status === 'ok';
-  $('#txVoid').classList.toggle('hidden', !canAct);
+  // 前の日の会計を取り消すと、締めた日の売上が後から変わる。返品なら今日の日付で記録される
+  const canVoid = canAct && s.day === today();
+  if (canAct && !canVoid) $('#txBody').insertAdjacentHTML('beforeend', '<p class="hint">前の日の会計なので「取消」はできません。お金を返す時は「返品」を押してください（今日の日付で記録します）。</p>');
+  $('#txVoid').classList.toggle('hidden', !canVoid);
   $('#txRefund').classList.toggle('hidden', !canAct);
   show($('#txModal'));
 }
 const VOID_REASONS = ['打ち間違い', 'お客さまの都合', '会計のやり直し', 'その他'];
 const REFUND_REASONS = ['商品の不良', 'お客さまの都合', '品ちがい', 'その他'];
+// 書く直前に読み直す。別の画面で先に取消・返品されていたら二重にしない
+async function freshTx(id) {
+  const s = await idb.get('sales', id);
+  if (s && s.kind === 'sale' && s.status === 'ok') return s;
+  toast('この会計は、もう取消か返品になっています', 4000); hide($('#txModal')); renderHistory();
+  return null;
+}
 async function voidTx() {
-  const s = txOpen;
+  let s = txOpen;
+  if (s.day !== today()) { toast('前の日の会計は取り消せません。「返品」にしてください', 4000); openTx(s.id); return; }
   const reason = await ask('取引の取消', `No.${s.no}（${yen(s.total)}）を取り消します。売上から外れます。理由をえらんでください。`, { yes: '取り消す', reasons: VOID_REASONS });
   if (!reason) return;
-  s.status = 'void'; s.reason = reason; s.voidAt = new Date().toISOString(); s.voidStaff = currentStaff();
-  await idb.put('sales', s);
+  try {
+    s = await freshTx(s.id); if (!s) return;
+    s.status = 'void'; s.reason = reason; s.voidAt = new Date().toISOString(); s.voidStaff = currentStaff();
+    await idb.put('sales', s);
+  } catch (e) {
+    console.warn('取消を保存できません', e);
+    showFail(`No.${txOpen.no} の取消を記録できませんでした（まだ取り消されていません）。アプリを開き直して、もう一度「取消」を押してください。`);
+    return;
+  }
   for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
   enqueue('void', { id: s.id, status: 'void', reason, at: s.voidAt }, isTrialSale(s));
   hide($('#txModal')); renderHistory(); flushQueue();
   toast(`No.${s.no} を取り消しました`);
 }
 async function refundTx() {
-  const s = txOpen;
+  let s = txOpen;
   const reason = await ask('返品', `No.${s.no} を全部返品にします。${yen(s.total)} を${METHODS[s.payMethod]}で返してください。理由をえらんでください。`, { yes: '返品にする', reasons: REFUND_REASONS });
   if (!reason) return;
+  const failed = e => {
+    console.warn('返品を保存できません', e);
+    showFail(`No.${txOpen.no} の返品を記録できませんでした（まだ返品になっていません）。アプリを開き直して、もう一度「返品」を押してください。`);
+  };
+  try { s = await freshTx(s.id); } catch (e) { failed(e); return; }
+  if (!s) return;
   const now = new Date(), day = dayOf(now);
   const neg = v => v ? -v : 0;
   const r = {
@@ -797,10 +891,10 @@ async function refundTx() {
   const trial = isTrialSale(s);
   if (trial) r.trial = true;
   s.status = 'refunded'; s.reason = reason; s.voidAt = r.datetime; s.refundId = r.id; s.refundNo = r.no;
-  await idb.put('sales', r); await idb.put('sales', s);
+  // 返品の取引と元の会計の印は、1回の保存にまとめる（片方だけ残さない）
+  try { await idb.run('sales', 'readwrite', st => { st.put(r); return st.put(s); }); } catch (e) { failed(e); return; }
   for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
-  enqueue('sale', r, trial);
-  enqueue('void', { id: s.id, status: 'refunded', reason, at: r.datetime }, trial);
+  enqueueAll([{ type: 'sale', data: r }, { type: 'void', data: { id: s.id, status: 'refunded', reason, at: r.datetime } }], trial);
   hide($('#txModal')); renderHistory(); flushQueue();
   toast(`返品にしました（返品 No.${r.no}）`);
 }
@@ -883,9 +977,19 @@ function renderCloseResult() {
   const cls = diff === 0 ? 'zero' : diff > 0 ? 'plus' : 'minus';
   $('#rpCloseResult').innerHTML = `数えた現金 <b>${yen(counted)}</b><br>差額 <span class="diff ${cls}">${diff === 0 ? 'ぴったり ±0' : (diff > 0 ? '多い +' : '足りない −') + yen(Math.abs(diff)).slice(1)}</span>`;
 }
+async function saveCash(rec, what) {
+  try { await idb.put('cash', rec); }
+  catch (e) {
+    console.warn('入出金を保存できません', e);
+    showFail(`${what}を記録できませんでした。アプリを開き直して、もう一度入れてください。`);
+    return false;
+  }
+  enqueue('cash', rec); flushQueue();
+  return true;
+}
 async function addCash(type) {
   const titles = { float: '釣り銭準備金', in: '入金', out: '出金' };
-  const amount = await askNumber(titles[type], type === 'float' ? '朝、レジに入れたおつり用のお金（円）' : '金額（円）');
+  const amount = await askNumber(titles[type], type === 'float' ? '朝、レジに入れたおつり用のお金（円）' : '金額（円）', null, { zero: true });
   if (amount == null) return;
   let memo = '';
   if (type !== 'float') {
@@ -893,7 +997,7 @@ async function addCash(type) {
     if (!memo) return;
   }
   const rec = { id: uid(), type, day: rpDay, at: new Date().toISOString(), amount, memo, staff: currentStaff() };
-  await idb.put('cash', rec); enqueue('cash', rec); flushQueue();
+  if (!(await saveCash(rec, `${titles[type]} ${yen(amount)}`))) return;
   renderReport(); toast(`${titles[type]} ${yen(amount)} を記録しました`);
 }
 async function saveClose() {
@@ -901,7 +1005,7 @@ async function saveClose() {
   if (!counted && !(await ask('現金が0円です', '数えた現金が0円のまま記録しますか？', { yes: '記録する' }))) return;
   const rec = { id: uid(), type: 'close', day: rpDay, at: new Date().toISOString(), amount: counted, counted, expected: rpSum.expectedCash,
     diff: counted - rpSum.expectedCash, denoms: Object.assign({}, denomCounts), staff: currentStaff(), sales: rpSum.gross, count: rpSum.count };
-  await idb.put('cash', rec); enqueue('cash', rec); flushQueue();
+  if (!(await saveCash(rec, 'レジ締め'))) return;
   renderReport(); toast('レジ締めを記録しました');
 }
 
@@ -943,8 +1047,8 @@ function renderAdmin() {
   $('#admList').innerHTML = CATS.map(c => {
     const list = products.filter(p => p.category === c.id);
     return `<li class="admhead">${c.sym} ${c.label}（${list.length}）</li>` + list.map(p => `
-      <li data-id="${p.id}">
-        ${p.photoIds && p.photoIds[0] ? `<img data-photo="${p.photoIds[0]}" alt="">` : ''}
+      <li data-id="${esc(p.id)}">
+        ${p.photoIds && p.photoIds[0] ? `<img data-photo="${esc(p.photoIds[0])}" alt="">` : ''}
         <div class="nm">${esc(p.name)}${p.hidden ? '（いまは売らない）' : ''}${p.soldOut ? '<span class="tag void">品切れ</span>' : ''}
           <small><span class="${unpriced(p) ? 'unset' : ''}">${esc(priceText(p))}</span> ・ ${esc(p.unit)}${p.photoIds?.length ? ` ・ 見本写真${p.photoIds.length}枚` : ''}${p.priceSource ? ` ・ 値段の出どころ：${esc(p.priceSource)}` : ''}</small></div>
         <button class="btn ghost small" data-act="edit">なおす</button>
@@ -971,7 +1075,7 @@ function syncPriceFields() {
 }
 async function renderEditPhotos() {
   const row = $('#editPhotos');
-  row.innerHTML = editing.photoIds.map(id => `<div class="ph"><img data-photo="${id}" alt=""><button data-id="${id}" aria-label="写真を外す">×</button></div>`).join('') || '<span class="hint">写真なし</span>';
+  row.innerHTML = editing.photoIds.map(id => `<div class="ph"><img data-photo="${esc(id)}" alt=""><button data-id="${esc(id)}" aria-label="写真を外す">×</button></div>`).join('') || '<span class="hint">写真なし</span>';
   for (const img of row.querySelectorAll('img[data-photo]')) {
     const id = img.dataset.photo;
     const pending = editing._addedPhotos.find(a => a.id === id);
@@ -1007,6 +1111,7 @@ async function deleteEdit() {
   if (!(await ask('商品を消す', `「${editing.name}」を消します。よろしいですか？（取引の記録は残ります）`, { yes: '消す' }))) return;
   for (const id of editing.photoIds) { await idb.del('photos', id).catch(() => {}); photoCache.delete(id); }
   products = products.filter(p => p.id !== editing.id);
+  undoStack = [];   // 「ひとつ戻す」で、消した商品が戻らないように
   saveProducts(); hide($('#editModal')); renderAdmin(); renderGrid();
   toast('消しました');
 }
@@ -1022,16 +1127,39 @@ async function exportJSON() {
   toast('書き出しました');
 }
 const validProduct = p => p && typeof p.name === 'string' && p.name && CAT[p.category] && ['fixed', 'perUnit', 'open'].includes(p.priceType);
+// 読み込むファイルのIDは画面の部品にも使うので、英数字と - _ だけ通す。ほかの字や重なりは新しいIDにする
+// （書き出したファイルのIDはそのまま残り、売れた数の数え直しも続く）
+const safeId = id => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
+const safePhoto = v => typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+function cleanImport(list, photos) {
+  const seen = new Set(), kept = {};
+  const text = v => typeof v === 'string' ? v : '';
+  const products = list.map(p => {
+    const id = safeId(p.id) && !seen.has(p.id) ? p.id : uid(); seen.add(id);
+    const photoIds = [];
+    for (const old of Array.isArray(p.photoIds) ? p.photoIds.slice(0, 2) : []) {
+      const v = Object.prototype.hasOwnProperty.call(photos, old) ? photos[old] : null;
+      if (!safePhoto(v)) continue;
+      const nid = safeId(old) ? old : uid(); kept[nid] = v; photoIds.push(nid);
+    }
+    return normalizeProduct({
+      id, name: p.name, category: p.category, priceType: p.priceType, price: p.price, priceSource: text(p.priceSource),
+      unit: text(p.unit), perUnit: text(p.perUnit), desc: text(p.desc), hidden: p.hidden, soldOut: p.soldOut, photoIds,
+      options: Array.isArray(p.options) ? p.options.filter(o => typeof o === 'string') : [],
+    });
+  });
+  return { products, photos: kept };
+}
 async function importJSON(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { toast('JSONを読めませんでした'); return; }
-  const list = Array.isArray(data) ? data : data.products;
+  const list = Array.isArray(data) ? data : data && data.products;
   if (!Array.isArray(list) || !list.length || !list.every(validProduct)) { toast('polレジの商品ファイルではないようです'); return; }
   if (!(await ask('商品の読み込み', `商品 ${list.length}件 を読み込みます。いまの商品は入れ替わります（取引の記録は残ります）。`, { yes: '読み込む' }))) return;
   cart = []; orderDiscount = null; undoStack = [];
   await idb.clear('photos').catch(() => {}); photoCache.clear();
-  const photos = data.photos || {};
-  products = list.map(p => normalizeProduct(Object.assign({}, p, { photoIds: (p.photoIds || []).filter(id => photos[id]) })));
+  const clean = cleanImport(list, data.photos || {}), photos = clean.photos;
+  products = clean.products;
   for (const p of products) for (const id of p.photoIds) await idb.put('photos', photos[id], id);
   saveProducts(); renderAdmin(); renderGrid(); renderCart();
   toast(`${products.length}件 読み込みました`);
@@ -1048,7 +1176,7 @@ function renderStaffSel() {
 }
 function openSettings() {
   $('#setUrl').value = settings.url;
-  $('#setTokenInfo').textContent = localStorage.getItem(SHARED_TOKEN_KEY) ? '合言葉：ポルアプリで入れた合言葉を使います（登録済み）。'
+  $('#setTokenInfo').textContent = localStorage.getItem(SHARED_TOKEN_KEY) ? '合言葉：ポルアプリで入れた合言葉を使います。'
     : settings.token ? '合言葉：このレジに前に入れた物を使っています。ポルアプリの下で入れると、そちらを使います。'
     : '合言葉：まだ入っていません。ポルアプリの下の「合言葉」で入れてください。';
   $('#setStaff').value = (settings.staff || []).join('、'); $('#setFooter').value = settings.footer || '';
@@ -1122,6 +1250,9 @@ function bind() {
   $('#camInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };
   $('#libInput').onchange = e => { onPhotoChosen(e.target.files[0]); e.target.value = ''; };
 
+  $('#busyCancel').onclick = () => { if (busyStop) busyStop('cancel'); };
+  $('#failClose').onclick = () => hide($('#failBar'));
+
   $('#recList').addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const r = recRows.find(x => x.id === b.closest('.reccard').dataset.id); if (!r) return;
@@ -1129,7 +1260,7 @@ function bind() {
     if (act === 'inc') r.qty++;
     else if (act === 'dec') r.qty = Math.max(1, r.qty - 1);
     else if (act === 'del') recRows = recRows.filter(x => x !== r);
-    else if (act === 'pick') { const p = await pickProduct(); if (p) { r.productId = p.id; r.confidence = 1; r.trial = false; } }
+    else if (act === 'pick') { const p = await pickProduct(); if (p) { r.productId = p.id; r.confidence = 1; r.trial = false; r.fuzzy = false; } }
     renderRec();
   });
   $('#recAdd').onclick = async () => { const p = await pickProduct(); if (p) { recRows.push({ id: uid(), productId: p.id, rawName: p.name, qty: 1, confidence: 1 }); renderRec(); } };
@@ -1188,8 +1319,8 @@ function bind() {
   $('#admReset').onclick = async () => {
     if (cart.length) { toast('カートを空にしてから行ってください'); return; }
     if (!(await ask('最初の商品にもどす', 'いまの商品をすべて消して、HPから拾った最初の商品にもどします（取引の記録は残ります）。', { yes: 'もどす' }))) return;
-    try { products = await loadSeed(); saveProducts(); renderAdmin(); renderGrid(); toast('最初の商品にもどしました'); }
-    catch (e) { toast(e.message, 4000); }
+    try { products = await loadSeed(); undoStack = []; saveProducts(); renderAdmin(); renderGrid(); toast('最初の商品にもどしました'); }
+    catch (e) { toast(failText(e, '最初の商品ファイルを読めませんでした'), 4000); }
   };
   $('#editForm').priceType.onchange = syncPriceFields;
   $('#editSave').onclick = saveEdit;
@@ -1200,7 +1331,7 @@ function bind() {
     try {
       const data = await shrink(f, 384, 0.75); const id = uid();
       editing._addedPhotos.push({ id, data }); editing.photoIds.push(id); renderEditPhotos();
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(failText(err, '写真を足せませんでした')); }
   };
   $('#editPhotos').addEventListener('click', e => {
     const b = e.target.closest('button[data-id]'); if (!b) return;
@@ -1222,6 +1353,8 @@ function bind() {
 
 // ===== はじめ =====
 async function init() {
+  // 売上の記録を端末の都合で消さないよう頼む（断られても動きは同じ）
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   moveTrialQueue(); buildKeypad(); bind(); applySettings();
   if (!Array.isArray(products)) {
     try { products = await loadSeed(); } catch (e) { products = []; toast('最初の商品を読めませんでした。「商品」から登録してください。', 5000); }

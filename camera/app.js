@@ -5,6 +5,7 @@
   const $ = id => document.getElementById(id);
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const TOKEN_KEY = 'polcam_token', COUNT_KEY = 'polcam_sent';
+  const BAD_KEY = 'pol.tokenBad'; // 受け口に断られた印（ポルアプリの入口と共通）
   const getToken = () => localStorage.getItem(TOKEN_KEY) || '';
   const gas = TRIAL ? null : Core.gasClient(C.GAS_URL, getToken, (u, o) => fetch(u, o));
 
@@ -33,6 +34,12 @@
     });
     $('products').append(b);
   });
+
+  // 画面を自動で消さないよう頼む。戻り値を呼ぶと元に戻る（使えない端末では何もしない）
+  function keepAwake() {
+    const lock = (async () => navigator.wakeLock.request('screen'))().catch(() => null);
+    return () => { lock.then(l => l && l.release()).catch(() => {}); };
+  }
 
   // ===== カメラ =====
   let stream = null, camSeq = 0, recorder = null, recTimer = 0, busy = false;
@@ -91,6 +98,7 @@
     const seq = camSeq, live = freshLive();
     $('shutter').disabled = true;
     $('timer').textContent = '';
+    $('micMsg').hidden = true;
     drawMode();
     cameraMessage('カメラを開いています');
     let s;
@@ -106,6 +114,7 @@
     if (seq !== camSeq) { s.getTracks().forEach(t => t.stop()); return; } // 待つ間に画面が変わった
     stream = s;
     live.srcObject = s;
+    $('micMsg').hidden = mode === 'photo' || s.getAudioTracks().length > 0;
     s.getVideoTracks()[0].addEventListener('ended', () => {
       if (stream !== s) return;
       if (recorder) stopRecording();
@@ -187,7 +196,8 @@
     const parts = [];
     // 撮りながら1秒ごとに端末へ置く（録画中にアプリが閉じても残るように）
     const rec = { id: crypto.randomUUID(), state: 'rec', product, date: today(), kind: 'video', mime: type.split(';')[0], size: 0, parts: 0, url: '', name: '', at: Date.now() };
-    let saved = 0, journal = Promise.resolve(), journalOk = true;
+    if (!stream.getAudioTracks().length) rec.noSound = true;
+    let saved = 0, allowSleep = () => {}, journal = Promise.resolve(), journalOk = true;
     let r;
     try {
       r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: C.VIDEO_BPS });
@@ -203,6 +213,7 @@
       r.onerror = () => stopRecording();
       r.onstop = async () => {
         clearInterval(recTimer);
+        allowSleep();
         recorder = null;
         busy = true; // 端末に置き終わるまで次を撮らせない
         drawMode();
@@ -212,13 +223,14 @@
           const mime = (r.mimeType || type).split(';')[0];
           const blob = new Blob(parts, { type: mime });
           if (!blob.size) throw new Error('no video');
-          await finishShot(blob, mime, rec.id, saved);
+          await finishShot(blob, mime, rec.id, saved, rec.noSound);
         } catch (e) { cameraMessage('撮れませんでした\nもう一度押してください'); }
         finally { busy = false; }
       };
       r.start(1000);
     } catch (e) { cameraMessage('撮れませんでした\nもう一度押してください'); return; }
     recorder = r;
+    allowSleep = keepAwake(); // 画面が消えると録画が止まるので、撮り終わるまで消さない
     cameraMessage('');
     drawMode();
     const t0 = Date.now();
@@ -238,11 +250,12 @@
   let shot = null, shotUrl = '';
 
   // 「送る」を押す前にアプリが閉じても消えないよう、撮った時点で端末の中に置く
-  async function finishShot(blob, mime, id, parts) {
+  async function finishShot(blob, mime, id, parts, noSound) {
     const item = {
       id: id || crypto.randomUUID(), state: 'review', product, date: today(), kind: mime.indexOf('image/') === 0 ? 'photo' : 'video',
       mime, size: blob.size, url: '', name: '', at: Date.now(),
     };
+    if (noSound) item.noSound = true;
     try { await store.add(item, blob, parts); }
     catch (e) { item.parts = parts; memBlobs.set(item.id, blob); }
     items.set(item.id, item);
@@ -269,6 +282,8 @@
     const v = $('playback'), p = $('photo'), isPhoto = item.kind === 'photo';
     v.hidden = isPhoto; p.hidden = !isPhoto;
     $('reviewName').textContent = item.product;
+    v.muted = true; // 音なしで始める（音つきだと自動で再生できない）
+    drawSound(item);
     note(memBlobs.has(item.id) ? '送り終わるまで、アプリを閉じないでください' : '');
     const measured = (w, h) => {
       if (shot !== item) return;
@@ -306,6 +321,20 @@
     function note(t) { $('reviewMsg').textContent = t; $('reviewMsg').hidden = !t; }
   }
 
+  function drawSound(item) {
+    const b = $('sound');
+    b.hidden = item.kind === 'photo';
+    b.disabled = !!item.noSound;
+    b.textContent = item.noSound ? '音は入っていません' : $('playback').muted ? '音を出す' : '音を消す';
+  }
+  $('sound').addEventListener('click', () => {
+    if (!shot || shot.noSound) return;
+    const v = $('playback');
+    v.muted = !v.muted;
+    v.play().catch(() => {});
+    drawSound(shot);
+  });
+
   function closeReview() {
     $('playback').removeAttribute('src'); $('playback').load();
     $('photo').removeAttribute('src');
@@ -337,6 +366,8 @@
   }
 
   $('retake').addEventListener('click', async () => {
+    // 動画は撮り直しがきかないので、押しまちがいで消さないようにたずねる
+    if (shot.kind === 'video' && !window.confirm('撮った動画を消して、撮り直しますか？')) return;
     $('retake').disabled = $('send').disabled = true;
     await forget(shot.id);
     closeReview();
@@ -388,11 +419,12 @@
     pumping = true;
     clearTimeout(retryTimer);
     failed = '';
-    let lock = null;
-    try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* 使えなくても送れる */ }
+    let used = '';
+    const allowSleep = keepAwake();
     try {
       for (let q; (q = queued()).length;) {
         const item = q[0];
+        used = getToken();
         percent = 0;
         drawStatus();
         if (TRIAL) await wait(1500);
@@ -415,11 +447,13 @@
       }
     } catch (e) {
       failed = (e instanceof Core.SendError && e.message) || '電波を確かめてください';
+      // 断られたのが今の合言葉なら、ポルアプリの入口に入れ直す欄を出す（待つ間に入れ直した時は印を付けない）
+      if (e.code === 'auth' && used && used === getToken()) localStorage.setItem(BAD_KEY, '1');
       // 合言葉ちがいなどは、待っても直らないので自動では繰り返さない
       if (['network', 'stuck', 'gone', 'drive', 'server'].indexOf(e.code) >= 0) retryTimer = setTimeout(pump, 30000);
     }
     if (!failed && bad().length) failed = bad()[0].error;
-    if (lock) lock.release().catch(() => {});
+    allowSleep();
     percent = 0;
     pumping = false;
     drawStatus();
@@ -459,16 +493,42 @@
     const value = $('token').value.trim();
     // 空で保存すると、レジと共通の合言葉が消えるので断る
     if (!value) { $('tokenMsg').textContent = '合言葉を入れてください（空では保存しません）'; return; }
-    localStorage.setItem(TOKEN_KEY, value);
     $('saveToken').disabled = true;
     $('tokenMsg').textContent = '確かめています';
-    try {
-      await gas('ping');
-      $('tokenMsg').textContent = 'つながりました。もどって撮れます';
-      if (queued().length) pump();
-    } catch (err) { $('tokenMsg').textContent = err.message; }
+    // レジと共通なので、受け口で確かめてから書き換える
+    let err = null;
+    try { await Core.gasClient(C.GAS_URL, () => value, fetchFor(20000))('ping'); }
+    catch (x) { err = x; }
     $('saveToken').disabled = false;
+    const now = getToken(), usable = now && !localStorage.getItem(BAD_KEY);
+    if (!err) {
+      saveToken(value);
+      $('tokenMsg').textContent = 'つながりました。もどって撮れます';
+    } else if (err.code === 'auth') {
+      if (now === value) localStorage.setItem(BAD_KEY, '1');
+      $('tokenMsg').textContent = '合言葉がちがいます。' + (now === value ? '' : '保存していません。') + (usable && now !== value ? '前の合言葉のまま使えます' : 'もう一度入れてください');
+    } else if (usable && now !== value) {
+      $('tokenMsg').textContent = err.message + '。確かめられないので、前の合言葉のままにしています。電波のよい所で、もう一度「保存する」を押してください';
+    } else {
+      // 使える合言葉がまだ無い時は、撮れるように入れておく。ちがっていれば送る時に分かり、撮ったものは端末に残る
+      if (now !== value) saveToken(value);
+      $('tokenMsg').textContent = err.message + '。合言葉はまだ確かめていませんが、もどって撮れます。撮ったものは端末に残り、つながったら送ります';
+    }
+    if (getToken() === value && queued().length) pump();
   });
+  function saveToken(value) {
+    localStorage.setItem(TOKEN_KEY, value);
+    localStorage.removeItem(BAD_KEY);
+    localStorage.setItem('pol.live', '1'); // レジ：合言葉を持った端末は、以後お試し扱いにしない（入口と同じ）
+  }
+  // 電波が弱い時に待ち続けないよう、時間で打ち切る
+  function fetchFor(ms) {
+    return (u, o) => {
+      const ctl = new AbortController();
+      setTimeout(() => ctl.abort(), ms);
+      return fetch(u, Object.assign({ signal: ctl.signal }, o));
+    };
+  }
 
   // ===== 起動 =====
   (async () => {

@@ -19,7 +19,7 @@
 }
 body.big { --fs: 25px; }
 
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; } /* 続けて押しても画面が拡大しないように */
 html, body { margin: 0; height: 100%; }
 body {
   font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
@@ -69,6 +69,7 @@ h3 { font-size: 1em; margin: .6em 0 .3em; }
 .btn.primary { background: var(--pol); color: #fff; }
 .btn.danger { background: #fff; border-color: var(--bad); color: var(--bad); }
 .btn.huge { min-height: 76px; font-size: 1.3em; width: 100%; }
+.btn.primary.huge { background: #a8446e; } /* お会計のボタン。外でも読めるように「戻る」と同じ濃いピンク */
 .btn.big { min-height: 72px; font-size: 1.15em; }
 .btn.camera { background: var(--pol-deep); color: #fff; flex: 1; }
 
@@ -204,6 +205,13 @@ h3 { font-size: 1em; margin: .6em 0 .3em; }
 .spinner { width: 60px; height: 60px; border: 7px solid var(--pol-soft); border-top-color: var(--pol); border-radius: 50%; margin: 10px auto; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .toast { pointer-events: none; position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 14px 24px; border-radius: 14px; font-weight: 700; z-index: 30; max-width: 90%; }
+
+/* 保存の失敗。押して閉じるまで、どの画面よりも上に出す */
+.failbar { position: fixed; top: 0; left: 0; right: 0; z-index: 40; display: flex; align-items: center; gap: 12px; background: var(--bad); color: #fff; font-weight: 700;
+  padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left)); }
+.failbar span { flex: 1; }
+.failbar .btn { flex: none; background: #fff; color: var(--bad); }
+.hint.held { color: var(--bad); }
 
 /* ===== POS機能の追加分 ===== */
 .modal.top { z-index: 20; }

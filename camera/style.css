@@ -35,7 +35,11 @@ a.link { display:flex; align-items:center; }
 .shutter span { display:block; width:100%; height:100%; border-radius:50%; background:var(--red); transition:border-radius .15s, transform .15s; }
 .shutter.photo span { background:#fff; }
 .shutter.rec span { border-radius:10px; transform:scale(.55); }
-.two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.two { display:grid; grid-template-columns:auto 1fr; gap:28px; align-items:center; }
+.retake { min-height:48px; padding:0 16px; border-radius:14px; background:var(--panel); color:var(--soft); font-size:16px; }
+.sound { position:absolute; right:12px; bottom:12px; min-height:48px; padding:0 18px; border-radius:24px; background:rgba(0,0,0,.7); border:2px solid #fff; font-size:17px; font-weight:700; }
+.sound:disabled { opacity:1; border-color:transparent; }
+.note.mic { color:var(--main); font-weight:700; }
 .big { width:100%; min-height:66px; border-radius:18px; background:var(--main); color:var(--on-main); font-size:23px; font-weight:700; }
 .big.sub { background:var(--panel); color:var(--text); }
 .note { margin:0; min-height:1.5em; font-size:17px; line-height:1.5; text-align:center; color:var(--soft); }

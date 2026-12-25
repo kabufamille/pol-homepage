@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <!-- css・js のどれかを直したら、4か所の ?v= と sw.js の V を同じ新しい値に変える（古い版が残らないように） -->
-<link rel="stylesheet" href="style.css?v=20261225b">
+<link rel="stylesheet" href="style.css?v=20261225d">
 </head>
 <body>
 <p id="trial" class="trial" hidden>お試し（撮ったものは保存されません）</p>
@@ -37,6 +37,7 @@
     <video id="live" autoplay playsinline muted></video>
     <p id="cameraMsg" class="msg" hidden></p>
   </div>
+  <p id="micMsg" class="note mic" role="status" hidden>音は入りません（マイクが使えません）</p>
   <div class="mode" role="group" aria-label="撮り方">
     <button id="modeVideo" type="button">動画</button>
     <button id="modePhoto" type="button">写真</button>
@@ -49,10 +50,11 @@
   <div class="view">
     <video id="playback" playsinline muted loop autoplay disablepictureinpicture hidden></video>
     <img id="photo" alt="撮った写真" hidden>
+    <button id="sound" class="sound" type="button" hidden>音を出す</button>
   </div>
   <p id="reviewMsg" class="note" hidden></p>
   <div class="two">
-    <button id="retake" class="big sub" type="button">撮り直す</button>
+    <button id="retake" class="retake" type="button">撮り直す</button>
     <button id="send" class="big" type="button">送る</button>
   </div>
 </main>
@@ -75,8 +77,8 @@
   <button id="retry" type="button" hidden>もう一度送る</button>
 </footer>
 
-<script src="config.js?v=20261225b"></script>
-<script src="core.js?v=20261225b"></script>
-<script src="app.js?v=20261225b"></script>
+<script src="config.js?v=20261225d"></script>
+<script src="core.js?v=20261225d"></script>
+<script src="app.js?v=20261225d"></script>
 </body>
 </html>

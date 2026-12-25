@@ -68,6 +68,8 @@
       } catch (e) { throw new SendError('network', '電波がとどきません'); }
       let j;
       try { j = await res.json(); } catch (e) { throw new SendError('server', '受け口から返事がありません'); }
+      // 403＝ドライブが受け取らない。いちばん多いのは空きがない時
+      if (!j.ok && j.code === 'drive' && /(受付|混み合).*403/.test(j.error)) throw new SendError('drive', 'ドライブがいっぱいかもしれません（403）。けんじに知らせてください');
       if (!j.ok) throw new SendError(j.code || 'server', j.error || '送れませんでした');
       return j;
     };
