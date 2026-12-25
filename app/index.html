@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=20261224">
+<link rel="stylesheet" href="style.css?v=20261225">
 </head>
 <body>
 <header>
@@ -25,11 +25,13 @@
 <main>
   <a class="tile" href="../register/">
     <span class="icon"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h16v10H4z"/><path d="M7 10V4h10v6"/><path d="M8 14h2M12 14h2M16 14h.5M8 17h8"/></svg></span>
+    <span class="badge" id="regCount" hidden></span>
     <strong>polレジ</strong>
     <span class="sub">撮って、お会計</span>
   </a>
   <a class="tile" href="../camera/">
     <span class="icon"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+    <span class="badge" id="camCount" hidden></span>
     <strong>ポルカメラ</strong>
     <span class="sub">作る所を撮って送る</span>
   </a>
@@ -47,6 +49,7 @@
     <span class="sub">配信前の確認</span>
   </a>
 </main>
+<button type="button" id="badgeAllow" class="allow" hidden>アイコンに件数を出す（通知を許可）</button>
 <section class="token">
   <p>合言葉：<strong id="tokenState">確かめています</strong></p>
   <p class="note">ここで一度入れると、polレジとポルカメラの両方で使います。</p>
@@ -58,7 +61,7 @@
     </form>
   </details>
 </section>
-<script src="token.js?v=20261224"></script>
+<script src="token.js?v=20261225"></script>
 <script src="reg.js"></script>
 </body>
 </html>

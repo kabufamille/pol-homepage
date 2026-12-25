@@ -572,8 +572,15 @@ function dequeue(it) {
   if (i >= 0) { q.splice(i, 1); saveJSON(LS.queue, q); }
   return q;
 }
+// ホーム画面のポルアプリのアイコンに、レジとカメラの未送信の合計を出す（使えない端末では何もしない）
+function setIconBadge(n) {
+  if (!navigator.setAppBadge) return;
+  const total = n + (Number(localStorage.getItem('polcam.pending')) || 0);
+  (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
+}
 function renderQueueBadge() {
   const n = getQueue().length, b = $('#queueBadge');
+  setIconBadge(isTrial() ? 0 : n);
   if (n && !isTrial()) { b.textContent = `未送信 ${n}件`; show(b); } else hide(b);
   $('#setQueue').textContent = isTrial()
     ? 'お試しモードのため、GASには送りません（記録は端末に残ります）。'

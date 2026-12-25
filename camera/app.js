@@ -362,6 +362,15 @@
     try { const s = JSON.parse(localStorage.getItem(COUNT_KEY)); return s && s.date === today() ? s.n : 0; } catch (e) { return 0; }
   }
 
+  // ホーム画面のポルアプリのアイコンに、レジとカメラの未送信の合計を出す（使えない端末では何もしない）
+  function setIconBadge(n) {
+    localStorage.setItem('polcam.pending', n);
+    if (!navigator.setAppBadge) return;
+    let reg = 0;
+    try { reg = JSON.parse(localStorage.getItem('pol.sendQueue') || '[]').length; } catch {}
+    (n + reg ? navigator.setAppBadge(n + reg) : navigator.clearAppBadge()).catch(() => {});
+  }
+
   function drawStatus() {
     const n = queued().length + bad().length, done = sentToday(), t = [];
     if (failed && !pumping) t.push('送れていません ' + n + '件\n' + failed);
@@ -369,6 +378,7 @@
     else if (notice) t.push(notice);
     if (!t.length || (done && !failed && !notice)) t.push('今日 ' + done + '件 送りました');
     $('statusText').textContent = t.join(' ・ ');
+    setIconBadge(n);
     $('retry').hidden = !failed || pumping;
   }
 
