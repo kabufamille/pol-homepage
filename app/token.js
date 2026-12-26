@@ -33,18 +33,49 @@ function tokenMark(s) { let h = 0; for (const c of s) h = (h * 31 + c.codePointA
   draw();
 })();
 
-// pol通信を開く時だけ、合言葉を URL の # の後ろに付けて渡す（# の後ろはサーバーへの通信に含まれない。? には付けない）
+// pol通信を開く時だけ、合言葉と名前を URL の # の後ろに付けて渡す（# の後ろはサーバーへの通信に含まれない。? には付けない）
+// 名前は確認画面の側では残らないことがあるので、このアプリが覚える。まだ無い時だけ、その場で1回選んでもらう
 (function () {
   'use strict';
-  const a = document.getElementById('tsuLink'), base = a.getAttribute('href');
-  const reset = () => a.setAttribute('href', base);
-  a.addEventListener('click', () => {
-    const token = localStorage.getItem('polcam_token');
-    if (!token || localStorage.getItem('pol.tokenBad')) return reset();
-    a.setAttribute('href', base + '#t=' + encodeURIComponent(token));
+  const KEY = 'pol.tsuName', NAMES = { kenji: 'けんじ', okusan: '奥さん', nanaho: '南々帆' };
+  const $ = id => document.getElementById(id);
+  const a = $('tsuLink'), base = a.getAttribute('href'), dlg = $('tsuPick'), go = $('tsuGo');
+  const known = n => Object.prototype.hasOwnProperty.call(NAMES, n);
+  const kept = () => { const n = localStorage.getItem(KEY); return known(n) ? n : ''; };
+  const url = name => {
+    const token = localStorage.getItem('polcam_token'), q = [];
+    if (token && !localStorage.getItem('pol.tokenBad')) q.push('t=' + encodeURIComponent(token));
+    if (name) q.push('n=' + name);
+    return q.length ? base + '#' + q.join('&') : base;
+  };
+  const reset = () => { a.setAttribute('href', base); go.setAttribute('href', base); };
+  const drawName = () => { const n = kept(); $('tsuNameRow').hidden = !n; if (n) $('tsuName').value = n; };
+  const step = sure => { $('tsuWho').hidden = sure; $('tsuSure').hidden = !sure; };
+  let picked = '';
+  a.addEventListener('click', e => {
+    const n = kept();
+    if (!n && dlg.showModal) { e.preventDefault(); step(false); dlg.showModal(); return; } // 窓が出せない端末は、確認画面の側で聞く
+    a.setAttribute('href', url(n));
     setTimeout(reset, 1000); // 画面に合言葉の付いたリンクを残さない
   });
-  window.addEventListener('pageshow', reset);
+  dlg.querySelectorAll('button[data-n]').forEach(btn => btn.addEventListener('click', () => {
+    picked = btn.dataset.n;
+    $('tsuSureText').textContent = NAMES[picked] + 'でよいですか';
+    go.setAttribute('href', base);
+    step(true);
+  }));
+  go.addEventListener('click', () => {
+    if (!known(picked)) return;
+    localStorage.setItem(KEY, picked);
+    go.setAttribute('href', url(picked));
+    drawName();
+    setTimeout(() => { reset(); dlg.close(); }, 1000);
+  });
+  $('tsuBack').addEventListener('click', () => step(false));
+  $('tsuCancel').addEventListener('click', () => dlg.close());
+  $('tsuName').addEventListener('change', e => { if (known(e.target.value)) localStorage.setItem(KEY, e.target.value); });
+  window.addEventListener('pageshow', () => { reset(); drawName(); });
+  drawName();
 })();
 
 // 件数のバッジ：部門ごとの数をタイルに、合計をホーム画面のアイコンに出す

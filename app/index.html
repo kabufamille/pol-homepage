@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=20261225e">
+<link rel="stylesheet" href="style.css?v=20261226a">
 </head>
 <body>
 <header>
@@ -45,7 +45,7 @@
     <span class="sub">入金と発送の確認</span>
     <span class="net">電波が必要</span>
   </a>
-  <!-- 配信前の確認：Googleログインは要らない。押した時に token.js が合言葉を # の後ろに付ける -->
+  <!-- 配信前の確認：Googleログインは要らない。押した時に token.js が合言葉と名前を # の後ろに付ける -->
   <a class="tile" id="tsuLink" href="https://script.google.com/macros/s/AKfycbxjqlfDwzxzu5twSl0gvLYPIsaFRPCYJIS1G7-YiQGk3yRKpuBSXHaJGbhmHAmXNMHW/exec" rel="noreferrer">
     <span class="icon"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3z"/><path d="m3 6 9 7 9-7"/></svg></span>
     <span class="num" id="tsuCount" hidden></span>
@@ -66,8 +66,31 @@
       <button type="submit">保存する</button>
     </form>
   </details>
+  <p class="myname" id="tsuNameRow" hidden>
+    <label for="tsuName">pol通信の名前</label>
+    <select id="tsuName">
+      <option value="kenji">けんじ</option>
+      <option value="okusan">奥さん</option>
+      <option value="nanaho">南々帆</option>
+    </select>
+  </p>
 </section>
-<script src="token.js?v=20261225f"></script>
+<!-- pol通信を初めて開く時だけ、名前を聞く。覚えるのはこのアプリ（次からは聞かない） -->
+<dialog id="tsuPick">
+  <div id="tsuWho">
+    <h2>あなたはどなたですか</h2>
+    <button type="button" data-n="kenji">けんじ</button>
+    <button type="button" data-n="okusan">奥さん</button>
+    <button type="button" data-n="nanaho">南々帆</button>
+    <button type="button" class="plain" id="tsuCancel">やめる</button>
+  </div>
+  <div id="tsuSure" hidden>
+    <h2 id="tsuSureText"></h2>
+    <a id="tsuGo" class="go" rel="noreferrer">これでよい（開く）</a>
+    <button type="button" class="plain" id="tsuBack">選び直す</button>
+  </div>
+</dialog>
+<script src="token.js?v=20261226a"></script>
 <script src="reg.js"></script>
 </body>
 </html>
