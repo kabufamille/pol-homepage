@@ -167,6 +167,7 @@ let currentCat = 'bread';
 let lastAddedId = null;
 let sortMode = loadJSON(LS.sort, 'reg');   // reg=登録順 / pop=よく売れる順
 let soldMode = false;
+let labelMode = false;  // 材料を見る：押してもカートに入れない
 let soldCounts = {};    // productId → 売れた数（全期間・取消を除く）
 
 const gasUrl = () => settings.url.trim() || GAS_URL;
@@ -276,7 +277,7 @@ function productButton(p, { counts = false } = {}) {
     ${p.soldOut ? '<span class="soldtag">品切れ</span>' : ''}
     ${counts && n ? `<span class="cnt">${n}</span>` : ''}
     ${p.photoIds && p.photoIds[0] ? `<img data-photo="${esc(p.photoIds[0])}" alt="">` : `<span class="sym">${CAT[p.category]?.sym || ''}</span>`}
-    <span class="nm">${esc(p.name)}</span><span class="pr ${unpriced(p) ? 'unset' : ''}">${esc(priceText(p))}</span></button>`;
+    <span class="nm">${esc(p.name)}</span>${labelMode && labels ? `<span class="lbltag ${labelFor(p) ? '' : 'none'}">${labelFor(p) ? '材料あり' : '材料なし'}</span>` : ''}<span class="pr ${unpriced(p) ? 'unset' : ''}">${esc(priceText(p))}</span></button>`;
 }
 async function fillPhotos(root) {
   for (const img of root.querySelectorAll('img[data-photo]')) {
@@ -443,6 +444,7 @@ async function inputForLine(l) {
 
 // ===== グリッドを押した =====
 async function onProductTap(p, btn) {
+  if (labelMode) { openLabel(p); return; }
   if (soldMode) {
     p.soldOut = !p.soldOut; saveProducts(); renderGrid();
     toast(p.soldOut ? `「${p.name}」を品切れにしました` : `「${p.name}」をありにもどしました`);
@@ -456,9 +458,40 @@ async function onProductTap(p, btn) {
   if (ptype(p) !== 'fixed') await inputForLine(l);
 }
 
+// ===== 材料・アレルギー（data/labels.json は食品表示ラベルのtxtから作った写し） =====
+let labels = null, labelsMade = '';
+async function loadLabels() {
+  try {
+    const r = await fetch('data/labels.json');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    labels = new Map(data.items.flatMap(i => i.names.map(n => [norm(n), i])));
+    labelsMade = data.made;
+  } catch (e) { console.warn('材料の表示を読めません', e); }
+}
+// 名前がぴったり同じ時だけ出す（似た名前の別の商品の材料を見せない）
+const labelFor = p => (labels && labels.get(norm(p.name))) || null;
+async function openLabel(p) {
+  if (!labels) await loadLabels();
+  const l = labelFor(p);
+  $('#lbName').textContent = p.name;
+  $('#lbBody').innerHTML = l
+    ? `<h3>アレルギー（ふくむもの）</h3><p class="allergens">${l.allergens.map(a => `<span>${esc(a)}</span>`).join('')}</p>
+       <h3>原材料名</h3><p class="ing">${esc(l.ingredients)}</p><p class="hint">食品表示ラベルの写し（${esc(labelsMade)}）。商品のラベルとちがう時はラベルが正しいです。</p>`
+    : `<p class="nolabel">${labels ? 'この商品の表示は、レジに入っていません。' : '表示を読めませんでした。'}<br><b>「アレルギーなし」ではありません。</b>商品のラベルで確かめてください。</p>`;
+  show($('#labelModal'));
+}
+function setLabelMode(on) {
+  labelMode = on;
+  if (on) { soldMode = false; hide($('#soldModeBar')); }
+  $('#labelModeBar').classList.toggle('hidden', !on);
+  renderGrid();
+}
+
 // ===== お会計 =====
 let received = null, payMethod = 'cash', lastSale = null;
-function presetsFor(total) { return [1000, 2000, 3000, 5000, 10000].filter(v => v > total).slice(0, 4); }
+// 合計より多い「キリのよい額」を小さい順に。50・100・500・1000・5000・10000円単位の切り上げ（多くて6つ）
+function presetsFor(total) { return [...new Set([50, 100, 500, 1000, 5000, 10000].map(u => (Math.floor(total / u) + 1) * u))]; }
 function openPay() {
   if (!cart.length || cart.some(needsInput)) return;
   const total = cartTotal();
@@ -1156,13 +1189,71 @@ async function importJSON(file) {
   const list = Array.isArray(data) ? data : data && data.products;
   if (!Array.isArray(list) || !list.length || !list.every(validProduct)) { toast('polレジの商品ファイルではないようです'); return; }
   if (!(await ask('商品の読み込み', `商品 ${list.length}件 を読み込みます。いまの商品は入れ替わります（取引の記録は残ります）。`, { yes: '読み込む' }))) return;
+  await replaceProducts(list, data.photos || {});
+  toast(`${products.length}件 読み込みました`);
+}
+async function replaceProducts(list, photoData) {
   cart = []; orderDiscount = null; undoStack = [];
   await idb.clear('photos').catch(() => {}); photoCache.clear();
-  const clean = cleanImport(list, data.photos || {}), photos = clean.photos;
+  const clean = cleanImport(list, photoData), photos = clean.photos;
   products = clean.products;
   for (const p of products) for (const id of p.photoIds) await idb.put('photos', photos[id], id);
   saveProducts(); renderAdmin(); renderGrid(); renderCart();
-  toast(`${products.length}件 読み込みました`);
+}
+
+// ===== ドライブの控え（商品・値段・見本写真だけ。合言葉・担当者・売上は入れない） =====
+const BACKUP_MAX = 5500000;   // 受け口が受け取れる大きさより少し小さく
+const BACKUP_KEYS = ['id', 'name', 'category', 'priceType', 'price', 'priceSource', 'unit', 'perUnit', 'desc', 'options', 'hidden', 'soldOut', 'photoIds'];
+const backupText = b => `${dtText(b.at)}（商品${b.count}件・写真${b.photos}枚）`;
+async function backupData() {
+  const photos = {};
+  const list = products.map(p => Object.fromEntries(BACKUP_KEYS.map(k => [k, p[k]])));
+  for (const p of list) {
+    p.photoIds = (p.photoIds || []).filter(Boolean);
+    for (const id of p.photoIds) { const v = await getPhoto(id); if (v) photos[id] = v; }
+    p.photoIds = p.photoIds.filter(id => photos[id]);
+  }
+  return { app: 'pol-register', version: 1, products: list, photos };
+}
+// 通信の間は画面を押せないようにする
+async function waiting(text, fn) {
+  $('#waitText').textContent = text; show($('#waitModal'));
+  try { return await fn(); } finally { hide($('#waitModal')); }
+}
+function backupFail(what, e) {
+  const old = /知らない action/.test((e && e.message) || '');
+  showFail(`${what}できませんでした：${old ? '受け口がまだ控えに対応していません。' : failText(e)}`);
+}
+async function backupList() { return (await postGAS({ action: 'backupList' }, 60000)).list || []; }
+async function saveBackup() {
+  if (!products.length) { toast('控える商品がありません'); return; }
+  try {
+    const old = await waiting('ドライブの控えを調べています…', backupList);
+    const data = await backupData();
+    const size = JSON.stringify(data).length;
+    if (size > BACKUP_MAX) { showFail('控えが大きすぎます。見本写真を減らしてください。'); return; }
+    const now = `この端末：商品${data.products.length}件・写真${Object.keys(data.photos).length}枚`;
+    const prev = old.length ? `いちばん新しい控え：${backupText(old[0])}。控えは新しい3回分を残します。` : 'ドライブに控えはまだありません。';
+    if (!(await ask('ドライブに控える', `${now}。${prev}`, { yes: '控える' }))) return;
+    const r = await waiting('ドライブに控えています…', () => postGAS({ action: 'backup', backup: data }, 120000));
+    toast(`控えました：${backupText(r.saved)}`, 5000);
+  } catch (e) { backupFail('控え', e); }
+}
+async function restoreBackup() {
+  if (cart.length) { toast('カートを空にしてから行ってください'); return; }
+  try {
+    const list = await waiting('ドライブの控えを調べています…', backupList);
+    if (!list.length) { toast('ドライブに控えがありません', 4000); return; }
+    const labelsOf = list.map(backupText);
+    const picked = await ask('控えから戻す', `どの控えに戻しますか。この端末の商品${products.length}件と見本写真は、控えの内容に入れ替わります（取引の記録は残ります）。`, { yes: 'この控えに戻す', reasons: labelsOf });
+    const b = list[labelsOf.indexOf(picked)];
+    if (!b) return;
+    const data = (await waiting('控えを取っています…', () => postGAS({ action: 'restore', id: b.id }, 120000))).backup;
+    if (!data || !Array.isArray(data.products) || !data.products.length || !data.products.every(validProduct)) throw new Error('控えの中身が読めません');
+    if (cart.length) { toast('カートを空にしてから行ってください'); return; }
+    await waiting('商品を戻しています…', () => replaceProducts(data.products, data.photos || {}));
+    toast(`${dtText(b.at)} の控えに戻しました（${products.length}件）`, 5000);
+  } catch (e) { backupFail('控えから戻すことが', e); }
 }
 
 // ===== 設定・担当 =====
@@ -1215,7 +1306,10 @@ function bind() {
   $('#grid').addEventListener('click', e => { const b = e.target.closest('.pbtn'); if (!b) return; const p = prodById(b.dataset.id); if (p) onProductTap(p, b); });
   $('#search').addEventListener('input', renderGrid);
   $('#btnSort').onclick = () => { sortMode = sortMode === 'pop' ? 'reg' : 'pop'; saveJSON(LS.sort, sortMode); renderGrid(); };
-  $('#btnSoldMode').onclick = () => { soldMode = true; show($('#soldModeBar')); };
+  $('#btnSoldMode').onclick = () => { setLabelMode(false); soldMode = true; show($('#soldModeBar')); };
+  $('#btnLabelMode').onclick = () => setLabelMode(!labelMode);
+  $('#btnLabelDone').onclick = () => setLabelMode(false);
+  $('#lbClose').onclick = () => hide($('#labelModal'));
   $('#btnSoldDone').onclick = () => { soldMode = false; hide($('#soldModeBar')); };
   $('#staffSel').onchange = e => saveJSON(LS.staff, e.target.value);
 
@@ -1315,6 +1409,8 @@ function bind() {
   $('#admNew').onclick = () => openEdit(null);
   $('#admList').addEventListener('click', e => { const b = e.target.closest('[data-act=edit]'); if (b) openEdit(prodById(b.closest('li').dataset.id)); });
   $('#admExport').onclick = exportJSON;
+  $('#admBackup').onclick = saveBackup;
+  $('#admRestore').onclick = restoreBackup;
   $('#admImportFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importJSON(f); };
   $('#admReset').onclick = async () => {
     if (cart.length) { toast('カートを空にしてから行ってください'); return; }
@@ -1364,6 +1460,7 @@ async function init() {
     for (const s of await idb.all('sales')) if (s.status === 'ok' && s.kind === 'sale') for (const it of s.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
   } catch (e) { console.warn(e); }
   renderGrid();
+  loadLabels();
   // service worker は https（か localhost）の時だけ。http のLANでは使わない
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => console.warn('service worker 登録失敗', err));

@@ -1,20 +1,21 @@
 // polレジの画面をキャッシュして、ネットが切れてもレジが動くようにする。
 // 画面のファイルを直したら VERSION の数字と、SHELL と index.html の ?v= を上げる。
 const PREFIX = 'pol-register-';
-const VERSION = PREFIX + 'v15';
+const VERSION = PREFIX + 'v16';
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=15',
-  './app.js?v=15',
+  './style.css?v=16',
+  './app.js?v=16',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
   './data/products.seed.json',
+  './data/labels.json',
 ];
 // index.html にこの文字が無ければ、古いか新しすぎる物なので入れない
-const MARKS = ['style.css?v=15"', 'app.js?v=15"'];
+const MARKS = ['style.css?v=16"', 'app.js?v=16"'];
 
 self.addEventListener('install', e => {
   // 全部そろって、index.html がこの版の物と分かった時だけ入る。だめなら失敗させて、前の版を使い続ける

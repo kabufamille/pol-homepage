@@ -341,3 +341,17 @@ table.t td.n, table.t th.n { text-align: right; }
   .denom span { width: 5em; flex: none; }
   .denom input { flex: 1; min-width: 0; width: 100%; }
 }
+
+/* 材料・アレルギー */
+.lbltag { font-size: .65em; font-weight: 800; color: var(--ok); }
+.lbltag.none { color: var(--sub); }
+.allergens { display: flex; flex-wrap: wrap; gap: 8px; margin: .3em 0; }
+.allergens span { border: 3px solid var(--bad); color: var(--bad); border-radius: 10px; padding: 4px 12px; font-weight: 800; }
+.ing { background: var(--card); border-radius: 12px; padding: 10px 12px; margin: .3em 0; line-height: 1.6; }
+.nolabel { background: #fff3c4; border-radius: 12px; padding: 12px; line-height: 1.6; }
+
+/* おあずかりの候補が増えた分、iPhone は3列にして高さを増やさない（上の2列の指定より後に置く） */
+@media (max-width: 600px) {
+  .presets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .preset { font-size: min(1.1em, 5.2vw); padding: 0 2px; }
+}

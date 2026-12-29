@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#ed8cb3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 <title>polレジ</title>
 </head>
 <body>
@@ -47,9 +47,11 @@
       <div class="searchrow">
         <input id="search" type="search" placeholder="🔍 商品をさがす" autocomplete="off">
         <button class="btn ghost small" id="btnSort">登録順</button>
+        <button class="btn ghost small" id="btnLabelMode">材料・アレルギー</button>
         <button class="btn ghost small" id="btnSoldMode">品切れを切り替える</button>
       </div>
       <div id="soldModeBar" class="modebar hidden">品切れを切り替え中：商品を押すと「品切れ」⇔「あり」が変わります。<button class="btn small" id="btnSoldDone">終わる</button></div>
+      <div id="labelModeBar" class="modebar hidden">商品を押すと材料が出ます（カートには入りません）。<button class="btn small" id="btnLabelDone">終わる</button></div>
       <nav class="tabs" id="catTabs"></nav>
       <div class="grid" id="grid"></div>
     </section>
@@ -99,6 +101,23 @@
       <button class="btn ghost" id="recCancel">やめる</button>
       <button class="btn primary" id="recOk">カートへ入れる</button>
     </div>
+  </div>
+</div>
+
+<!-- 材料・アレルギー -->
+<div class="modal hidden" id="labelModal" role="dialog" aria-modal="true">
+  <div class="sheet small">
+    <h2 id="lbName"></h2>
+    <div id="lbBody"></div>
+    <div class="row"><span class="spacer"></span><button class="btn primary" id="lbClose">とじる</button></div>
+  </div>
+</div>
+
+<!-- 控えの通信中 -->
+<div class="modal hidden top2" id="waitModal">
+  <div class="sheet small center">
+    <div class="spinner"></div>
+    <p id="waitText"></p>
   </div>
 </div>
 
@@ -278,6 +297,10 @@
       <span class="spacer"></span>
       <button class="btn ghost small" id="admReset">最初の商品にもどす</button>
     </div>
+    <div class="row">
+      <button class="btn ghost" id="admBackup">ドライブに控える</button>
+      <button class="btn ghost" id="admRestore">控えから戻す</button>
+    </div>
   </div>
 </div>
 
@@ -367,6 +390,6 @@
 <!-- 印刷用（レシート・日報）。画面には出ない -->
 <div id="printArea" class="printarea"></div>
 
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
