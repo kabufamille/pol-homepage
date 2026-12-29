@@ -160,7 +160,9 @@
     li.replaceChildren(mark, body);
   }
 
+  let seq = 0; // 閉じた後に終わった調べは、画面に出さない
   async function run() {
+    const mine = ++seq;
     const btn = $('checkRun');
     btn.disabled = true;
     $('checkBox').hidden = false;
@@ -178,9 +180,15 @@
       return r.mark;
     }));
     const count = m => results.filter(x => x === m).length;
+    if (mine !== seq) return;
     $('checkSum').textContent = count('ok') === results.length ? '全部 ○ です'
       : '○ ' + count('ok') + '・× ' + count('ng') + '・確認できない ' + count('unknown');
     btn.disabled = false;
   }
   $('checkRun').addEventListener('click', run);
+  $('checkClose').addEventListener('click', () => {
+    seq++;
+    $('checkBox').hidden = true;
+    $('checkRun').disabled = false;
+  });
 })();
