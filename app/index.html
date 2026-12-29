@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=20261226a">
+<link rel="stylesheet" href="style.css?v=20261229a">
 </head>
 <body>
 <header>
@@ -55,6 +55,14 @@
     <span class="why" id="tsuWhy" hidden></span>
   </a>
 </main>
+<section class="check">
+  <button type="button" id="checkRun">出店前チェック</button>
+  <div id="checkBox" hidden>
+    <p class="sum" id="checkSum" role="status"></p>
+    <ul id="checkList"></ul>
+    <p class="note">全部○でも、実際の会計が通る保証ではありません。調べるのは、この端末のこのアプリの中です。</p>
+  </div>
+</section>
 <button type="button" id="badgeAllow" class="allow" hidden>アイコンに件数を出す（通知を許可）</button>
 <section class="token">
   <p>合言葉：<strong id="tokenState">確かめています</strong></p>
@@ -92,5 +100,6 @@
 </dialog>
 <script src="token.js?v=20261226a"></script>
 <script src="reg.js"></script>
+<script src="check.js?v=20261229a"></script>
 </body>
 </html>

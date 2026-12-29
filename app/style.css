@@ -42,3 +42,19 @@ dialog h2{font-size:20px;text-align:center;margin-bottom:8px}
 dialog button,dialog .go{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin-top:10px;border:2px solid #a8446e;border-radius:14px;background:#fff;color:#a8446e;font:inherit;font-size:17px;font-weight:700;text-decoration:none}
 dialog .go{background:#a8446e;color:#fff}
 dialog button.plain{border-color:transparent;background:transparent;font-size:15px}
+.check{margin:0 18px 20px}
+.check>button{width:100%;min-height:56px;border:0;border-radius:16px;background:#a8446e;color:#fff;font:inherit;font-size:18px;font-weight:700}
+.check>button:disabled{opacity:.6}
+#checkBox{margin-top:10px;padding:14px 16px;border:1px solid #ecd9e1;border-radius:18px;background:#fff}
+#checkBox[hidden]{display:none}
+.check .sum{font-weight:700;font-size:17px}
+.check ul{list-style:none;margin:6px 0}
+.check li{display:flex;gap:12px;padding:10px 0;border-top:1px solid #f3e5eb;font-size:14px;overflow-wrap:anywhere}
+.check li>div{min-width:0}
+.check .mark{flex:0 0 30px;font-size:26px;line-height:1.2;font-weight:700;text-align:center}
+.check li.ok .mark{color:#2e7d32}
+.check li.ng .mark{color:#b3261e}
+.check li.unknown .mark,.check li.wait .mark{color:#7a5300}
+.check .todo{font-weight:700;color:#b3261e}
+.check li.unknown .todo{color:#7a5300}
+.check .note{font-size:12px;color:#6d5f65}

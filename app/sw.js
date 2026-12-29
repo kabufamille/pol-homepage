@@ -1,19 +1,20 @@
 // ポルアプリの入口を電波なしでも開けるようにためる。直したら VERSION を上げる。
 const PREFIX = 'pol-app-';
-const VERSION = PREFIX + 'v11';
+const VERSION = PREFIX + 'v12';
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=20261226a',
+  './style.css?v=20261229a',
   './token.js?v=20261226a',
   './reg.js',
+  './check.js?v=20261229a',
   './manifest.webmanifest',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
 ];
 // index.html にこの文字が無ければ、古いか新しすぎる物なので入れない
-const MARKS = ['style.css?v=20261226a"', 'token.js?v=20261226a"'];
+const MARKS = ['style.css?v=20261229a"', 'token.js?v=20261226a"', 'check.js?v=20261229a"'];
 
 self.addEventListener('install', e => {
   // 全部そろって、index.html がこの版の物と分かった時だけ入る。だめなら失敗させて、前の版を使い続ける
@@ -49,6 +50,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
   // 通信優先。だめな時と、WAIT までに返事が無い時はためた物。ためた物が無ければ返事を待つ。
   // 画面（index.html）はここでは置き換えない。新しい画面だけがたまると中身がそろわないので、入れ替えは install に任せる
+  if (req.cache === 'no-store') return; // 出店前チェックの版の確認は、ためた物を使わず、ためもしない
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     let hit = await cache.match(req.url);
