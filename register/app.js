@@ -1463,6 +1463,12 @@ async function init() {
   loadLabels();
   // service worker は https（か localhost）の時だけ。http のLANでは使わない
   if ('serviceWorker' in navigator && window.isSecureContext) {
+    // 画面はためた物をすぐ出すので、裏で新しい版が入ったら開き直す。まだ何も触っていない時だけ（会計や撮影の途中では動かさない。次に開いた時に新しくなる）
+    if (navigator.serviceWorker.controller) {
+      let touched = false;
+      for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, () => { touched = true; }, { capture: true, once: true });
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!touched && !flushing) location.reload(); }, { once: true });
+    }
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => console.warn('service worker 登録失敗', err));
   }
   await restoreCart();   // renderCart より先（先に描くと残した分が消える）

@@ -533,6 +533,12 @@
   // ===== 起動 =====
   (async () => {
     $('trial').hidden = !TRIAL;
+    // 画面はためた物をすぐ出すので、裏で新しい版が入ったら開き直す。まだ何も触っていない時だけ（送っている間と、触った後は、次に開いた時に新しくなる）
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      let touched = false;
+      ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { touched = true; }, { capture: true, once: true }));
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!touched && !pumping && !recorder && !busy) location.reload(); }, { once: true });
+    }
     // 電波なしでも開けるようにする
     if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
     drawStatus();

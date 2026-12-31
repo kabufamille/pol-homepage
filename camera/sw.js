@@ -1,7 +1,7 @@
 // ポルカメラの画面を電波なしでも開けるようにためる（撮ったものは端末に残り、電波が戻ってから送る）。
 // V は index.html の ?v= と同じ値にする。
 const PREFIX = 'pol-camera-';
-const V = '20261225d';
+const V = '20261231a';
 const VERSION = PREFIX + V;
 const SHELL = [
   './',
@@ -45,28 +45,19 @@ self.addEventListener('activate', e => {
   );
 });
 
-const WAIT = 3000; // 電波が弱い時に待つ長さ（ミリ秒）
 self.addEventListener('fetch', e => {
   const req = e.request;
   // 自分のフォルダの中の読み込みだけ扱う。GASやドライブへの通信・POST はためない
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
-  // 通信優先。だめな時と、WAIT までに返事が無い時はためた物。ためた物が無ければ返事を待つ。
-  // 画面（index.html）はここでは置き換えない。新しい画面だけがたまると中身がそろわないので、入れ替えは install に任せる
+  // 画面と部品は、この版でそろえてためた物をすぐ出す（通信を待たない）。新しい版は install が裏で入れ、画面が開き直す。
+  // だから画面のファイルを直したら、必ず版の名前を変える（変えないと、前の画面が出続ける）。
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     let hit = await cache.match(req.url);
-    // ?v= の付いた物は、この版でそろえてためてある。通信すると、ためた画面に新しい部品が混ざることがあるので、ためた物を使う
-    if (hit && new URL(req.url).searchParams.has('v')) return hit;
     if (!hit && req.mode === 'navigate') hit = await cache.match(req.url, { ignoreSearch: true }) || await cache.match('./index.html');
-    const net = (async () => {
-      const res = await fetch(req.url, { cache: 'reload' });
-      if (hit) await res.clone().arrayBuffer(); // 途中で止まる通信もあるので、最後まで届いてから使う
-      if (res.ok && !res.redirected && req.mode !== 'navigate') cache.put(req.url, res.clone()).catch(() => {});
-      return res;
-    })();
-    if (!hit) return net;
-    let timer;
-    const late = new Promise(ok => { timer = setTimeout(ok, WAIT, hit); });
-    return Promise.race([net.catch(() => hit), late]).finally(() => clearTimeout(timer));
+    if (hit) return hit;
+    const res = await fetch(req.url, { cache: 'reload' });
+    if (res.ok && !res.redirected && req.mode !== 'navigate') cache.put(req.url, res.clone()).catch(() => {});
+    return res;
   })());
 });

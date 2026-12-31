@@ -1,12 +1,12 @@
 // polレジの画面をキャッシュして、ネットが切れてもレジが動くようにする。
 // 画面のファイルを直したら VERSION の数字と、SHELL と index.html の ?v= を上げる。
 const PREFIX = 'pol-register-';
-const VERSION = PREFIX + 'v16';
+const VERSION = PREFIX + 'v17';
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=16',
-  './app.js?v=16',
+  './style.css?v=17',
+  './app.js?v=17',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -15,7 +15,7 @@ const SHELL = [
   './data/labels.json',
 ];
 // index.html にこの文字が無ければ、古いか新しすぎる物なので入れない
-const MARKS = ['style.css?v=16"', 'app.js?v=16"'];
+const MARKS = ['style.css?v=17"', 'app.js?v=17"'];
 
 self.addEventListener('install', e => {
   // 全部そろって、index.html がこの版の物と分かった時だけ入る。だめなら失敗させて、前の版を使い続ける
@@ -49,14 +49,14 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   // 自分のフォルダの中の読み込みだけ扱う。GASやドライブへの通信・POST はためない
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
-  // 通信優先。だめな時と、WAIT までに返事が無い時はためた物。ためた物が無ければ返事を待つ。
-  // 画面（index.html）はここでは置き換えない。新しい画面だけがたまると中身がそろわないので、入れ替えは install に任せる
+  // 画面と部品は、この版でそろえてためた物をすぐ出す（通信を待たない）。新しい版は install が裏で入れ、画面が開き直す。
+  // だから画面のファイルを直したら、必ず VERSION を上げる（上げないと、前の画面が出続ける）。
+  // data/（材料・アレルギー、最初の商品）だけは通信優先。だめな時と、WAIT までに返事が無い時はためた物を使う
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     let hit = await cache.match(req.url);
-    // ?v= の付いた物は、この版でそろえてためてある。通信すると、ためた画面に新しい部品が混ざることがあるので、ためた物を使う
-    if (hit && new URL(req.url).searchParams.has('v')) return hit;
     if (!hit && req.mode === 'navigate') hit = await cache.match(req.url, { ignoreSearch: true }) || await cache.match('./index.html');
+    if (hit && !new URL(req.url).pathname.includes('/data/')) return hit;
     const net = (async () => {
       const res = await fetch(req.url, { cache: 'reload' });
       if (hit) await res.clone().arrayBuffer(); // 途中で止まる通信もあるので、最後まで届いてから使う
