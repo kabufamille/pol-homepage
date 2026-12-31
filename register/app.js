@@ -15,7 +15,7 @@ const CATS = [
 ];
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
 const METHODS = { cash: '現金', card: 'カード', qr: 'QR・電子マネー' };
-const LS = { products: 'pol.products', settings: 'pol.settings', queue: 'pol.sendQueue', staff: 'pol.currentStaff', sort: 'pol.sort', seq: 'pol.seq', cart: 'pol.cart', trial: 'pol.trialQueue', moved: 'pol.trialMoved', trialIds: 'pol.trialIds', live: 'pol.live' };
+const LS = { products: 'pol.products', settings: 'pol.settings', queue: 'pol.sendQueue', staff: 'pol.currentStaff', sort: 'pol.sort', seq: 'pol.seq', cart: 'pol.cart', trial: 'pol.trialQueue', moved: 'pol.trialMoved', trialIds: 'pol.trialIds', live: 'pol.live', seedPhotos: 'pol.seedPhotos' };
 const DENOMS = [10000, 5000, 1000, 500, 100, 50, 10, 5, 1];
 const SEED_URL = 'data/products.seed.json';
 // 受け口（GAS）のURLは秘密ではない（合言葉が合わないと何も受け付けない）
@@ -168,7 +168,7 @@ let lastAddedId = null;
 let sortMode = loadJSON(LS.sort, 'reg');   // reg=登録順 / pop=よく売れる順
 let soldMode = false;
 let labelMode = false;  // 材料を見る：押してもカートに入れない
-let soldCounts = {};    // productId → 売れた数（全期間・取消を除く）
+let soldCounts = null;  // productId → 売れた数（全期間・取消を除く）。「よく売れる順」を使うまで数えない（売上がたまるほど開くのが遅くなるため）
 
 const gasUrl = () => settings.url.trim() || GAS_URL;
 // 試す合言葉の順。共通の合言葉は決まった受け口にだけ送る。切り替えの途中はレジに前に入れた物でも通す
@@ -207,20 +207,51 @@ async function loadSeed() {
   const r = await fetch(SEED_URL, { cache: 'no-store' });
   if (!r.ok) throw new Error('最初の商品ファイルを読めませんでした');
   const data = await r.json();
+  stopSeedPhotos();
   await idb.clear('photos').catch(() => {}); photoCache.clear();
-  const list = [];
-  for (const p of data.products) {
-    const photoIds = [];
-    for (const src of (p.photos || []).slice(0, 2)) {
-      try {
-        const v = imgToDataURL(await loadImage(src), 384, 0.75); // 認識の見本用に小さく持つ（元は800px）
-        const id = uid(); await idb.put('photos', v, id); photoCache.set(id, v); photoIds.push(id);
-      } catch (e) { console.warn('見本写真を読めません', src, e); }
-    }
-    list.push(normalizeProduct(Object.assign({}, p, { photoIds })));
-  }
-  return list;
+  // 商品は先に出し、見本写真は後から裏で入れる。まだ入っていない写真は端末に覚えておき、途中で閉じても次に開いた時に続ける
+  saveJSON(LS.seedPhotos, Object.fromEntries(data.products.filter(p => (p.photos || []).length).map(p => [p.id, p.photos.slice(0, 2)])));
+  return data.products.map(p => normalizeProduct(Object.assign({}, p, { photoIds: [] })));
 }
+let seedRun = 0, seedJob = null;   // seedJob＝見本写真を入れている間の Promise
+function stopSeedPhotos() { seedRun++; seedJob = null; localStorage.removeItem(LS.seedPhotos); }
+function fillSeedPhotos() {
+  const left = Object.entries(loadJSON(LS.seedPhotos, {}));
+  if (!left.length) return;
+  const run = ++seedRun, live = () => run === seedRun;   // 商品を入れ替えたら、前の分はやめる
+  const one = async ([pid, srcs]) => {
+    const ids = [];
+    try {
+      for (const src of srcs) {
+        const res = await fetch(src);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const file = await res.blob();
+        // assets/s/ の写真は、認識の見本用の大きさ（長辺384px）に縮めてある。大きい物が来た時だけここで縮める
+        const v = file.type === 'image/jpeg' && file.size < 60000 ? await readAsDataURL(file) : await shrink(file, 384, 0.75);
+        if (!live()) return;
+        const id = uid(); await idb.put('photos', v, id); photoCache.set(id, v); ids.push(id);
+      }
+    } catch (e) { console.warn('見本写真を読めません（次に開いた時にもう一度）', srcs, e); return; }
+    if (!live()) return;
+    const p = prodById(pid);
+    if (!p) for (const id of ids) { await idb.del('photos', id).catch(() => {}); photoCache.delete(id); }   // 途中で消された商品
+    else {
+      p.photoIds = p.photoIds.concat(ids).slice(0, 2); saveProducts();
+      if (editing && editing.id === pid) { editing.photoIds = editing.photoIds.concat(ids).slice(0, 2); renderEditPhotos(); }   // 直している途中の商品
+      for (const b of document.querySelectorAll('#grid .pbtn')) {   // 出ている商品の絵だけ入れ替える（並びは動かさない）
+        const sym = b.dataset.id === pid && b.querySelector('.sym');
+        if (sym) { const img = new Image(); img.alt = ''; img.src = photoCache.get(ids[0]); sym.replaceWith(img); }
+      }
+    }
+    const rest = loadJSON(LS.seedPhotos, {}); delete rest[pid]; saveJSON(LS.seedPhotos, rest);
+  };
+  const next = async () => { while (live() && left.length) await one(left.shift()); };
+  const job = Promise.all(Array.from({ length: 6 }, next)).then(() => { if (seedJob === job) seedJob = null; });
+  seedJob = job;
+}
+const readAsDataURL = file => new Promise((res, rej) => {
+  const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file);
+});
 function normalizeProduct(p) {
   return {
     id: p.id || uid(), name: String(p.name), category: CAT[p.category] ? p.category : 'yaki',
@@ -272,7 +303,7 @@ function renderTabs() {
     `<button class="tab ${c.id === currentCat && !q ? 'on' : ''}" data-cat="${c.id}">${c.sym} ${c.label}</button>`).join('');
 }
 function productButton(p, { counts = false } = {}) {
-  const n = soldCounts[p.id] || 0;
+  const n = (soldCounts && soldCounts[p.id]) || 0;
   return `<button class="pbtn ${p.category} ${p.soldOut ? 'soldout' : ''}" data-id="${esc(p.id)}">
     ${p.soldOut ? '<span class="soldtag">品切れ</span>' : ''}
     ${counts && n ? `<span class="cnt">${n}</span>` : ''}
@@ -288,8 +319,25 @@ const norm = s => String(s || '').normalize('NFKC').replace(/\s/g, '').toLowerCa
 function gridProducts() {
   const q = norm($('#search').value);
   let list = products.filter(p => !p.hidden && (q ? norm(p.name).includes(q) || norm(p.desc).includes(q) : p.category === currentCat));
-  if (sortMode === 'pop') list = list.slice().sort((a, b) => (soldCounts[b.id] || 0) - (soldCounts[a.id] || 0));
+  if (sortMode === 'pop' && soldCounts) list = list.slice().sort((a, b) => (soldCounts[b.id] || 0) - (soldCounts[a.id] || 0));
   return list;
+}
+let countJob = null, countAgain = false;
+function countSold() {
+  if (soldCounts || countJob) return countJob;
+  countJob = (async () => {
+    let c;
+    do {   // 数えている間に会計・取消があったら、数え直す
+      countAgain = false; c = {};
+      for (const s of await idb.all('sales')) if (s.status === 'ok' && s.kind === 'sale') for (const it of s.items) c[it.productId] = (c[it.productId] || 0) + it.qty;
+    } while (countAgain);
+    soldCounts = c;
+  })().catch(e => console.warn('売れた数を数えられません', e)).finally(() => { countJob = null; });
+  return countJob;
+}
+function addSold(items, sign) {
+  if (countJob) countAgain = true;
+  if (soldCounts) for (const it of items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) + sign * it.qty);
 }
 function renderGrid() {
   renderTabs();
@@ -562,7 +610,7 @@ async function confirmPay() {
   if (isTrial()) sale.trial = true;
   try { await idb.put('sales', sale); } catch (e) { console.warn('会計を保存できません', e); toast('保存できません。アプリを開き直してください（おかいものは残っています）', 8000); $('#payOk').disabled = false; return; }
   enqueue('sale', sale, sale.trial);
-  for (const it of sale.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
+  addSold(sale.items, 1);
   lastSale = sale;
   $('#doneLabel').textContent = payMethod === 'cash' ? 'おつり' : METHODS[payMethod];
   $('#doneChange').textContent = payMethod === 'cash' ? yen(sale.change) : yen(total);
@@ -730,8 +778,10 @@ async function onPhotoChosen(file) {
   try {
     // やめた後に届いた返事は使わない
     [dataUrl, items] = await Promise.race([stopped, (async () => {
-      const u = await shrink(file, 1024, 0.8);
-      return [u, isTrial() ? await mockRecognize() : await gasRecognize(u, ctl.signal)];
+      const photo = shrink(file, 1024, 0.8);
+      photo.catch(() => {});   // 開けない写真の失敗は、下の await で受ける
+      const found = isTrial() ? await mockRecognize() : await gasRecognize(photo, ctl.signal);
+      return [await photo, found];
     })()]);
   } catch (e) {
     hide($('#busyModal'));
@@ -754,18 +804,32 @@ async function mockRecognize() {
   out.push({ name: 'お試しのわからない商品', qty: 1, confidence: 0.3 });
   return out;
 }
-async function gasRecognize(dataUrl, stop) {
+// 見本写真（約0.5MB）は、受け口が「預かった」と答えたら次からは印（中身のハッシュ）だけを送る。
+// 預かれない古い受け口・期限切れ・中身が変わった時は、全部を送る
+let keptSamples = '';
+async function sampleKey(samples) {
+  if (!samples.length || !(window.crypto && crypto.subtle)) return '';
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(samples)));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function gasRecognize(photo, stop) {   // photo＝撮った写真を縮めている Promise。その間に見本をそろえる
   const visible = products.filter(p => !p.hidden);
-  const samples = [];
-  if (settings.sendSamples) {
-    for (const p of visible) for (const pid of (p.photoIds || []).slice(0, 2)) {
-      const v = await getPhoto(pid); if (v) samples.push({ name: p.name, image: b64of(v) });
-    }
-  }
-  const j = await postGAS({
-    action: 'recognize', image: b64of(dataUrl), names: visible.map(p => p.name),
-    descs: Object.fromEntries(visible.filter(p => p.desc).map(p => [p.name, p.desc])), samples,
-  }, 60000, stop);
+  const samples = settings.sendSamples ? (await Promise.all(visible.flatMap(p => (p.photoIds || []).slice(0, 2).map(async pid => {
+    const v = await getPhoto(pid); return v && { name: p.name, image: b64of(v) };
+  })))).filter(Boolean) : [];
+  const key = await sampleKey(samples).catch(() => '');
+  const body = {
+    action: 'recognize', image: b64of(await photo), names: visible.map(p => p.name),
+    descs: Object.fromEntries(visible.filter(p => p.desc).map(p => [p.name, p.desc])),
+  };
+  const full = Object.assign(key ? { sampleKey: key } : {}, body, { samples });
+  let j;
+  if (key && keptSamples === key) {
+    keptSamples = '';
+    try { j = await postGAS(Object.assign({ sampleKey: key }, body), 60000, stop); }
+    catch (e) { if (e.code !== 'samples') throw e; j = await postGAS(full, 60000, stop); }   // 預かりが切れていた（受け口は数えていない）
+  } else j = await postGAS(full, 60000, stop);
+  if (key && j.sampleKey === key) keptSamples = key;
   return Array.isArray(j.items) ? j.items : [];
 }
 function matchProduct(name) {
@@ -897,7 +961,7 @@ async function voidTx() {
     showFail(`No.${txOpen.no} の取消を記録できませんでした（まだ取り消されていません）。アプリを開き直して、もう一度「取消」を押してください。`);
     return;
   }
-  for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
+  addSold(s.items, -1);
   enqueue('void', { id: s.id, status: 'void', reason, at: s.voidAt }, isTrialSale(s));
   hide($('#txModal')); renderHistory(); flushQueue();
   toast(`No.${s.no} を取り消しました`);
@@ -926,7 +990,7 @@ async function refundTx() {
   s.status = 'refunded'; s.reason = reason; s.voidAt = r.datetime; s.refundId = r.id; s.refundNo = r.no;
   // 返品の取引と元の会計の印は、1回の保存にまとめる（片方だけ残さない）
   try { await idb.run('sales', 'readwrite', st => { st.put(r); return st.put(s); }); } catch (e) { failed(e); return; }
-  for (const it of s.items) soldCounts[it.productId] = Math.max(0, (soldCounts[it.productId] || 0) - it.qty);
+  addSold(s.items, -1);
   enqueueAll([{ type: 'sale', data: r }, { type: 'void', data: { id: s.id, status: 'refunded', reason, at: r.datetime } }], trial);
   hide($('#txModal')); renderHistory(); flushQueue();
   toast(`返品にしました（返品 No.${r.no}）`);
@@ -1149,6 +1213,7 @@ async function deleteEdit() {
   toast('消しました');
 }
 async function exportJSON() {
+  if (seedJob) await waiting('見本写真を入れています…', () => seedJob);
   const photos = {};
   for (const p of products) for (const id of p.photoIds || []) { const v = await getPhoto(id); if (v) photos[id] = v; }
   const data = { app: 'pol-register', version: 1, exportedAt: new Date().toISOString(), products, photos };
@@ -1194,6 +1259,7 @@ async function importJSON(file) {
 }
 async function replaceProducts(list, photoData) {
   cart = []; orderDiscount = null; undoStack = [];
+  stopSeedPhotos();
   await idb.clear('photos').catch(() => {}); photoCache.clear();
   const clean = cleanImport(list, photoData), photos = clean.photos;
   products = clean.products;
@@ -1229,6 +1295,7 @@ async function saveBackup() {
   if (!products.length) { toast('控える商品がありません'); return; }
   try {
     const old = await waiting('ドライブの控えを調べています…', backupList);
+    if (seedJob) await waiting('見本写真を入れています…', () => seedJob);
     const data = await backupData();
     const size = JSON.stringify(data).length;
     if (size > BACKUP_MAX) { showFail('控えが大きすぎます。見本写真を減らしてください。'); return; }
@@ -1305,7 +1372,7 @@ function bind() {
   $('#catTabs').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; currentCat = b.dataset.cat; $('#search').value = ''; renderGrid(); });
   $('#grid').addEventListener('click', e => { const b = e.target.closest('.pbtn'); if (!b) return; const p = prodById(b.dataset.id); if (p) onProductTap(p, b); });
   $('#search').addEventListener('input', renderGrid);
-  $('#btnSort').onclick = () => { sortMode = sortMode === 'pop' ? 'reg' : 'pop'; saveJSON(LS.sort, sortMode); renderGrid(); };
+  $('#btnSort').onclick = async () => { if (sortMode !== 'pop') await countSold(); sortMode = sortMode === 'pop' ? 'reg' : 'pop'; saveJSON(LS.sort, sortMode); renderGrid(); };
   $('#btnSoldMode').onclick = () => { setLabelMode(false); soldMode = true; show($('#soldModeBar')); };
   $('#btnLabelMode').onclick = () => setLabelMode(!labelMode);
   $('#btnLabelDone').onclick = () => setLabelMode(false);
@@ -1415,7 +1482,7 @@ function bind() {
   $('#admReset').onclick = async () => {
     if (cart.length) { toast('カートを空にしてから行ってください'); return; }
     if (!(await ask('最初の商品にもどす', 'いまの商品をすべて消して、HPから拾った最初の商品にもどします（取引の記録は残ります）。', { yes: 'もどす' }))) return;
-    try { products = await loadSeed(); undoStack = []; saveProducts(); renderAdmin(); renderGrid(); toast('最初の商品にもどしました'); }
+    try { products = await loadSeed(); undoStack = []; saveProducts(); renderAdmin(); renderGrid(); fillSeedPhotos(); toast('最初の商品にもどしました'); }
     catch (e) { toast(failText(e, '最初の商品ファイルを読めませんでした'), 4000); }
   };
   $('#editForm').priceType.onchange = syncPriceFields;
@@ -1456,10 +1523,9 @@ async function init() {
     try { products = await loadSeed(); } catch (e) { products = []; toast('最初の商品を読めませんでした。「商品」から登録してください。', 5000); }
     saveProducts();
   }
-  try {
-    for (const s of await idb.all('sales')) if (s.status === 'ok' && s.kind === 'sale') for (const it of s.items) soldCounts[it.productId] = (soldCounts[it.productId] || 0) + it.qty;
-  } catch (e) { console.warn(e); }
+  if (sortMode === 'pop') await countSold();   // 並びが後から動くと押しまちがえるので、数えてから出す
   renderGrid();
+  fillSeedPhotos();
   loadLabels();
   // service worker は https（か localhost）の時だけ。http のLANでは使わない
   if ('serviceWorker' in navigator && window.isSecureContext) {

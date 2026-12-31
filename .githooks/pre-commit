@@ -85,5 +85,18 @@ for f in style.css timeline.css main.js news.js; do
     done
 done
 
+# ---- ③ ポルアプリの版（2026-12-31）----
+# 端末は、ためた画面をすぐ出す（速くするため）。画面のファイルを直しても sw.js の版が同じだと、前の画面が出続ける。
+# register/data/（材料など）は毎回取り直すので数えない
+for d in app register camera; do
+    printf '%s\n' "$staged" | grep "^$d/" | grep -vE "^$d/sw\.js$|^register/data/" | grep -q . || continue
+    if ! git diff --cached -U0 -- "$d/sw.js" | grep -qE "^\+const (VERSION|V) = "; then
+        echo ""
+        echo "✋ $d/ を変えましたが、$d/sw.js の版（VERSION）が上がっていません。"
+        echo "   → 上げないと、端末に前の画面が出続けます（?v= も同じ値にそろえる）。"
+        ng=1
+    fi
+done
+
 [ $ng -eq 0 ] || { echo ""; exit 1; }
 exit 0

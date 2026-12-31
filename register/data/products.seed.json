@@ -16,7 +16,7 @@
    "hidden": false,
    "desc": "宇治抹茶を贅沢に使用した、香り高いパウンドケーキです。",
    "photos": [
-    "assets/products/matcha-pound.jpg"
+    "assets/s/matcha-pound.jpg"
    ]
   },
   {
@@ -32,7 +32,7 @@
    "hidden": false,
    "desc": "シンプルながらも素材の味が引き立つ王道の味わい。",
    "photos": [
-    "assets/products/pound-cake.jpg"
+    "assets/s/pound-cake.jpg"
    ]
   },
   {
@@ -48,7 +48,7 @@
    "hidden": false,
    "desc": "コーヒーが香るしっとりとした生地にチョコチップを混ぜ込み、白いアイシングをかけて仕上げました。",
    "photos": [
-    "assets/products/coffee-pound.jpg"
+    "assets/s/coffee-pound.jpg"
    ]
   },
   {
@@ -64,7 +64,7 @@
    "hidden": false,
    "desc": "焦がしバターのコクとアーモンドの香ばしさをお楽しみいただけます。",
    "photos": [
-    "assets/products/financier.jpg"
+    "assets/s/financier.jpg"
    ]
   },
   {
@@ -94,8 +94,8 @@
    "hidden": false,
    "desc": "口の中でほろほろと溶ける、雪のような口どけのクッキーです。",
    "photos": [
-    "assets/products/boule-de-neige.jpg",
-    "assets/products/boule-de-neige-2.jpg"
+    "assets/s/boule-de-neige.jpg",
+    "assets/s/boule-de-neige-2.jpg"
    ]
   },
   {
@@ -111,7 +111,7 @@
    "hidden": false,
    "desc": "ココアと全粒粉の生地を丸く焼き、粉糖をまぶしました。",
    "photos": [
-    "assets/products/boule-de-neige-cocoa.jpg"
+    "assets/s/boule-de-neige-cocoa.jpg"
    ]
   },
   {
@@ -141,7 +141,7 @@
    "hidden": false,
    "desc": "いちご色のブールドネージュ（通販ギフトの中身）。",
    "photos": [
-    "assets/products/boule-de-neige-ichigo.jpg"
+    "assets/s/boule-de-neige-ichigo.jpg"
    ]
   },
   {
@@ -157,7 +157,7 @@
    "hidden": false,
    "desc": "外はカリッと中はしっとり。季節の実りがたっぷりのマフィンです。",
    "photos": [
-    "assets/products/muffin.jpg"
+    "assets/s/muffin.jpg"
    ]
   },
   {
@@ -173,7 +173,7 @@
    "hidden": false,
    "desc": "ざくざくとした食感と、まぶした砂糖の輝きが楽しいクッキーです。",
    "photos": [
-    "assets/products/diamant-cookie.jpg"
+    "assets/s/diamant-cookie.jpg"
    ]
   },
   {
@@ -189,7 +189,7 @@
    "hidden": false,
    "desc": "全粒粉の生地に抹茶とホワイトチョコチップを合わせたディアマンです。",
    "photos": [
-    "assets/products/matcha-white-choco.jpg"
+    "assets/s/matcha-white-choco.jpg"
    ]
   },
   {
@@ -219,7 +219,7 @@
    "hidden": false,
    "desc": "パイ生地に砂糖をまとわせ、ハートの形にこんがり焼き上げました。",
    "photos": [
-    "assets/products/palmier.jpg"
+    "assets/s/palmier.jpg"
    ]
   },
   {
@@ -277,7 +277,7 @@
    "hidden": false,
    "desc": "コーヒーが香る生地に、レーズン・クランベリー・イチジクとクルミ・アーモンドを合わせたシュトレンです。",
    "photos": [
-    "assets/products/stollen.jpg"
+    "assets/s/stollen.jpg"
    ]
   },
   {
@@ -293,7 +293,7 @@
    "hidden": false,
    "desc": "通販ギフトの中身。断面にドライフルーツ、上に粉糖。",
    "photos": [
-    "assets/products/stollen-pound.jpg"
+    "assets/s/stollen-pound.jpg"
    ]
   },
   {
@@ -309,7 +309,7 @@
    "hidden": false,
    "desc": "自家製酵母でじっくり発酵させた生地に、ペッパーをきかせました。",
    "photos": [
-    "assets/products/focaccia.jpg"
+    "assets/s/focaccia.jpg"
    ]
   },
   {
@@ -325,7 +325,7 @@
    "hidden": false,
    "desc": "自家製酵母を使ったスコーン。外はさっくり、中はしっとり。",
    "photos": [
-    "assets/products/scone.jpg"
+    "assets/s/scone.jpg"
    ]
   },
   {
@@ -341,7 +341,7 @@
    "hidden": false,
    "desc": "何層にも重なるパイ仕立てのスコーン。",
    "photos": [
-    "assets/products/pie-scone.jpg"
+    "assets/s/pie-scone.jpg"
    ]
   },
   {
@@ -357,7 +357,7 @@
    "hidden": false,
    "desc": "ごまを練り込んだ生地に、チーズをのせて焼き上げました。",
    "photos": [
-    "assets/products/sesame-cheese.jpg"
+    "assets/s/sesame-cheese.jpg"
    ]
   },
   {
@@ -373,7 +373,7 @@
    "hidden": false,
    "desc": "丸パンに雑穀をたっぷりまぶして香ばしく焼き上げました。",
    "photos": [
-    "assets/products/yogurt-maru.jpg"
+    "assets/s/yogurt-maru.jpg"
    ]
   },
   {
@@ -389,7 +389,7 @@
    "hidden": false,
    "desc": "いちごが香る生地にドライストロベリーを巻き込んだ、季節限定のパンです。",
    "photos": [
-    "assets/products/strawberry-swirl.jpg"
+    "assets/s/strawberry-swirl.jpg"
    ]
   },
   {
@@ -405,7 +405,7 @@
    "hidden": false,
    "desc": "もっちりしたフォカッチャに、ツナカレーを合わせたお食事パンです。",
    "photos": [
-    "assets/products/tuna-curry-focaccia.jpg"
+    "assets/s/tuna-curry-focaccia.jpg"
    ]
   },
   {
@@ -421,7 +421,7 @@
    "hidden": false,
    "desc": "ドライイチジクとくるみを混ぜ込みました。",
    "photos": [
-    "assets/products/fig-noir.jpg"
+    "assets/s/fig-noir.jpg"
    ]
   },
   {
@@ -451,7 +451,7 @@
    "hidden": false,
    "desc": "バターとメープルシュガーを合わせ、塩をきかせて焼き上げました。",
    "photos": [
-    "assets/products/maple-shio.jpg"
+    "assets/s/maple-shio.jpg"
    ]
   },
   {
@@ -467,7 +467,7 @@
    "hidden": false,
    "desc": "豚挽き肉と玉ねぎのグラタンを合わせ、チーズをのせて焼き上げました。",
    "photos": [
-    "assets/products/meat-gratin.jpg"
+    "assets/s/meat-gratin.jpg"
    ]
   },
   {
@@ -483,7 +483,7 @@
    "hidden": false,
    "desc": "クリームチーズとオレンジピールを合わせました。",
    "photos": [
-    "assets/products/fromage-roll.jpg"
+    "assets/s/fromage-roll.jpg"
    ]
   },
   {
@@ -499,7 +499,7 @@
    "hidden": false,
    "desc": "紅茶の香るクッキー生地で包みました。",
    "photos": [
-    "assets/products/tea-melonpan.jpg"
+    "assets/s/tea-melonpan.jpg"
    ]
   },
   {
