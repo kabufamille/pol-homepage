@@ -158,7 +158,11 @@
            HTMLは消していない＝次の通販で GAS が state=open/before を返せば、そのまま元の並びに戻る */
         /* 読み込み中も告知を出さない（11/26 けんじ「表示に違和感」）＝受付状態が分かってから、受付前・受付中・売り切れの時だけ出る */
         body[data-state="loading"] .notice-figure,
+        body[data-state="prep"] .notice-figure,
+        body[data-state="error"] .notice-figure, /* 2026-12-31 準備中・読み込み失敗の時も、前回の告知を出さない */
         body[data-state="ended"] .notice-figure,
+        body[data-state="ended"] #product-info .info-table tr:has(#v-ship-date),
+        body[data-state="ended"] #product-info .info-table tr:has(#v-pay-when), /* 2026-12-31 お届けが済んだので、前回の発送日と振込の時期も出さない */
         body[data-state="ended"] #product-info > .survey-group-title,
         body[data-state="ended"] #product-info > .product-card,
         body[data-state="ended"] #product-info > .status-row { display: none; }
@@ -295,7 +299,7 @@
                 </div>
                 <div id="closed-ended" class="closed-box">
                     <h4>受付は終了しました</h4>
-                    <p>たくさんのお申し込み、ありがとうございました。お届けまで心をこめてお作りします。</p>
+                    <p>たくさんのお申し込み、ありがとうございました。次の通販は、決まりしだいこのページとLINEでお知らせします。</p>
                 </div>
 
                 <div id="order-fields">
@@ -503,6 +507,12 @@
             // 振込の時期：GASが payFrom（振込を受け付け始める日）を返す回は「◯〜◯」、それ以外は「◯まで」（2026-11-15）
             $('s-deadline').textContent = r.payFrom ? r.payFrom + '〜' + r.deadline : r.deadline + 'まで';
             $('s-bank').textContent = r.bank;
+            // 2026-12-31 確認メールを送れなかった時（GASが mailOk:false を返す）は、画面を控えてもらう。古いGASは mailOk を返さない＝今までの文のまま
+            if (r.mailOk === false) {
+                const m = $('s-msg'); m.textContent = 'ありがとうございます。受付番号は ';
+                const b = document.createElement('b'); b.textContent = r.orderNo;
+                m.append(b, ' です。確認メールをお送りできませんでした。お手数ですが、この画面を保存（スクリーンショット）してください。');
+            }
             form.style.display = 'none';
             success.style.display = 'block';
             window.scrollTo(0, 0);

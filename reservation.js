@@ -39,7 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const today = new Date();
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
-    const minDate = tomorrow.toISOString().split('T')[0];
+    // 2026-12-31 日本時間の日付で決める（toISOString は世界標準時なので、朝9時前は当日が選べてしまった）
+    const minDate = tomorrow.toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
     const pickupDateInput = document.getElementById('pickup-date');
     if (pickupDateInput) pickupDateInput.setAttribute('min', minDate);
 
@@ -314,11 +315,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             // ハイフンを自動挿入
-            if (value.length > 6) {
-                value = value.slice(0, 3) + '-' + value.slice(3, 7) + '-' + value.slice(7);
-            } else if (value.length > 3) {
-                value = value.slice(0, 3) + '-' + value.slice(3);
-            }
+            // 2026-12-31 03・06は2けた、0120は4けたで区切る（通販のページと同じ）
+            const sizes = /^0[5789]0/.test(value) ? [3, 4, 4] : /^0120/.test(value) ? [4, 3, 3] : /^0[36]/.test(value) ? [2, 4, 4] : [3, 3, 4];
+            const parts = [];
+            let i = 0;
+            sizes.forEach((n, k) => { if (i < value.length) { parts.push(k === 2 ? value.slice(i) : value.slice(i, i + n)); i += n; } });
+            value = parts.join('-');
 
             e.target.value = value;
         });

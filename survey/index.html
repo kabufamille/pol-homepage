@@ -81,6 +81,7 @@
         @keyframes successPop { 0% { transform: scale(0); } 100% { transform: scale(1); } }
         @keyframes checkDraw { to { stroke-dashoffset: 0; } }
         @keyframes textFadeUp { to { opacity: 1; transform: translateY(0); } }
+        .gender-row label { white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -96,7 +97,7 @@
                     <label class="form-label">お気に入りはどれでしたか？（いくつでも）</label>
                     <div class="radio-group-vertical" id="favList"></div>
                 </div>
-                <div class="form-group"><label class="form-label">性別 <span class="required mq">*</span></label><div style="display: flex; gap: 20px;"><label><input type="radio" name="gender" value="男性" class="mq-in" required> 男性</label><label><input type="radio" name="gender" value="女性"> 女性</label><label><input type="radio" name="gender" value="回答しない"> 回答しない</label></div></div>
+                <div class="form-group"><label class="form-label">性別 <span class="required mq">*</span></label><div class="gender-row" style="display: flex; flex-wrap: wrap; gap: 8px 20px;"><label><input type="radio" name="gender" value="男性" class="mq-in" required> 男性</label><label><input type="radio" name="gender" value="女性"> 女性</label><label><input type="radio" name="gender" value="回答しない"> 回答しない</label></div></div>
                 <div class="form-group"><label class="form-label">年代 <span class="mq">*</span></label><select name="ageGroup" class="form-select mq-in" required><option value="">選択してください</option><option value="10代以下">10代以下</option><option value="20代">20代</option><option value="30代">30代</option><option value="40代">40代</option><option value="50代">50代</option><option value="60代以上">60代以上</option></select></div>
                 <h4 class="survey-group-title">2. 商品の評価</h4><div id="ratings-container"></div>
                 <h4 class="survey-group-title">3. 商品について</h4>
@@ -122,9 +123,10 @@
                     </div>
                 </div>
                 <div class="form-group" id="msgGroup"><label class="form-label" id="msgLabel">ご意見・ご感想</label><textarea name="message" class="form-textarea" rows="4" placeholder="皆様のご意見をお聞かせください。"></textarea>
-                    <!-- 2026-12-02 口コミ掲載の同意。既定はチェックなし。チェックがある感想はHPに自動で出る（シートの「掲載OK」に×を書いた回答は出ない） -->
+                    <!-- 2026-12-02 口コミ掲載の同意。既定はチェックなし。チェックがあり、家族がシートの「掲載OK」に○を付けた感想だけHPに出る -->
                     <label class="publish-ok"><input type="checkbox" name="publishOk" value="1"> この感想をホームページに載せてもよい<small>（お名前は出しません。「年代・性別」だけを表示します。例：40代・女性のお客さま）</small></label>
                 </div>
+                <p id="formError" role="alert" style="display:none;color:#C41E3A;font-size:0.9rem;"></p>
                 <button type="submit" id="submitBtn" class="btn-primary">アンケートを送信する</button>
             </form>
                 <p style="text-align: center; font-size: 0.85rem; margin-top: 16px;"><a href="../privacy.html" style="color: #808080;">個人情報の取り扱い</a></p>
@@ -162,9 +164,32 @@
             });
             document.getElementById('favGroup').style.display = isSet() ? 'block' : 'none';
         });
+        // 2026-12-31 読み込み・送信の失敗を画面に出す（今までは商品欄が空のまま・「送信中...」のままだった）
+        function showFormError(msg) {
+            const el = document.getElementById('formError');
+            el.textContent = msg; el.style.display = msg ? 'block' : 'none';
+        }
+        // 読むだけなので、失敗したら2回までやり直す
+        async function loadConfig() {
+            for (let n = 0; ; n++) {
+                try {
+                    const cfg = await (await fetch(GAS_URL)).json();
+                    if (cfg.error || !Array.isArray(cfg.products) || !Array.isArray(cfg.ratings)) throw new Error('config');
+                    return cfg;
+                } catch (err) {
+                    if (n >= 2) throw err;
+                    await new Promise(r => setTimeout(r, 1000 * (n + 1)));
+                }
+            }
+        }
         window.onload = async () => {
-            const res = await fetch(GAS_URL);
-            const cfg = await res.json();
+            let cfg;
+            try { cfg = await loadConfig(); }
+            catch (err) {
+                document.getElementById('submitBtn').disabled = true;
+                showFormError('アンケートを読み込めませんでした。時間をおいて、ページを開き直してください。');
+                return;
+            }
             CONTENTS = cfg.contents || {};
             const pSel = document.getElementById('productName');
             pSel.innerHTML = '<option value="">選択してください</option>';
@@ -264,7 +289,16 @@
                 ratings: {}
             };
             ratingKeys.forEach((key, i) => { data.ratings[key] = fd.get(`r_${i}`) || ''; });  // 未回答は空文字
-            await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(data) });
+            // 送信は自動でやり直さない（同じ回答が2件入るため）。失敗したら知らせて、もう一度押せるようにする
+            showFormError('');
+            try {
+                const r = await (await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(data) })).json();
+                if (r.status !== 'ok') throw new Error(r.status);
+            } catch (err) {
+                btn.disabled = false; btn.textContent = 'もう一度送信する';
+                showFormError('送信できませんでした。書いた内容は残っています。少し待ってから、もう一度押してください。');
+                return;
+            }
             document.getElementById('survey-form').style.display = 'none';
             document.getElementById('success-message').style.display = 'block';
             window.scrollTo(0, 0);
