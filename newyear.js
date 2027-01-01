@@ -87,7 +87,7 @@
     on = true;
     document.documentElement.classList.add('ny');
     add(document.head, el('style', '', '')).textContent = CSS_COMMON + (plan === 'b' ? CSS_B : CSS_A);
-    var text = '<p class="ny-greet">あけましておめでとうございます</p><p class="ny-sub">本年も pol をよろしくお願いいたします</p>';
+    var text = '<p class="ny-greet">あけましておめでとうございます</p><p class="ny-sub">本年も POL をよろしくお願いいたします</p>';
     panel = add(hero, el('div', 'ny-panel', plan === 'b'
       ? plum('#FFF3DA').replace('<svg ', '<svg class="ny-plum ny-p1" ') + plum('#F2A7B5').replace('<svg ', '<svg class="ny-plum ny-p2" ') + SCENE + text + MIZUHIKI
       : MIZUHIKI + text));
